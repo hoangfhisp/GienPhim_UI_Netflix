@@ -59,6 +59,7 @@ export default function WatchPage() {
   const [franchise, setFranchise] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selServer, setSelServer] = useState(serverIdx);
+  const loadedSourceRef = useRef({ slug: null, provider: null });
 
   /* PiPContext API mới */
   const { registerVideo, registerSlot, startVideo, startPiP,
@@ -133,6 +134,15 @@ export default function WatchPage() {
   };
 
   useEffect(() => {
+    const loaded = loadedSourceRef.current;
+    if (
+      loaded.slug === slug &&
+      loaded.provider &&
+      (!requestedSource || loaded.provider === requestedSource)
+    ) {
+      return;
+    }
+
     let cancelled = false;
     setTimeout(() => setLoading(true), 0);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -144,6 +154,10 @@ export default function WatchPage() {
         if (cancelled) return;
         const item = res?.movie ? { ...res.movie, episodes: res.episodes } : (res?.data?.item || res?.item || res);
         if (!item) return;
+        loadedSourceRef.current = {
+          slug,
+          provider: item.provider || requestedSource || null,
+        };
         setMovie(item);
 
         const cat = item.category?.[0]?.slug;
