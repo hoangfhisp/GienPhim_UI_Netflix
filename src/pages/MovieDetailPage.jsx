@@ -262,7 +262,8 @@ export default function MovieDetailPage() {
 
   const firstServer = hasWatch ? movie.episodes?.[0] : null;
   const firstEp = firstServer?.server_data?.[0];
-  const watchUrl = firstEp ? `${getPath('watch')}/${slug}?ep=${firstEp.slug}&server=0` : null;
+  const sourceQuery = movie.provider ? `&source=${encodeURIComponent(movie.provider)}` : '';
+  const watchUrl = firstEp ? `${getPath('watch')}/${slug}?ep=${firstEp.slug}&server=0${sourceQuery}` : null;
 
   const backdrop = imgUrl(movie.poster_url || movie.thumb_url);
   const verticalImg = imgUrl(movie.thumb_url || movie.poster_url);
@@ -609,7 +610,7 @@ export default function MovieDetailPage() {
         {hasWatch && (
           <EpisodeList
             movie={movie}
-            onEpClick={(ep, si) => navigate(`${getPath('watch')}/${slug}?ep=${ep.slug}&server=${si}`)}
+            onEpClick={(ep, si) => navigate(`${getPath('watch')}/${slug}?ep=${ep.slug}&server=${si}${sourceQuery}`)}
           />
         )}
 

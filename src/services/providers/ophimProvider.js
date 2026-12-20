@@ -50,6 +50,13 @@ const OPHIM_TYPE_MAP = {
   'tvshows': 'tvshows',
 };
 
+const LANG_SLUG_TO_SORT_LANG = {
+  'phim-vietsub': 'vietsub',
+  'phim-thuyet-minh': 'thuyet-minh',
+  'phim-long-tieng': 'long-tieng',
+  'phim-long-tien': 'long-tieng',
+};
+
 /**
  * Tách slug và query parameters nếu slug có dạng "phim-le?country=au-my"
  */
@@ -197,6 +204,9 @@ export const ophimProvider = {
     const { cleanSlug, opts: finalOpts } = parseSlugAndOpts(rawSlug, opts);
     let targetSlug = mapOphimSlug(cleanSlug);
     if (finalOpts.type) {
+      if (LANG_SLUG_TO_SORT_LANG[cleanSlug] && !finalOpts.sort_lang) {
+        finalOpts.sort_lang = LANG_SLUG_TO_SORT_LANG[cleanSlug];
+      }
       targetSlug = mapOphimSlug(finalOpts.type);
       delete finalOpts.type;
     }

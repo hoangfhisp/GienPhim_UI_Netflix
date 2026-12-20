@@ -4,16 +4,36 @@ import { buildImgUrl, parseItems, buildQueryString } from '@/utils/mediaUtils';
 const BASE_URL = ENV.KKPHIM_BASE_URL;
 const CDN_IMAGE = ENV.KKPHIM_CDN_IMAGE;
 
-/** Helper ghép URL ảnh cho KKPhim */
-const imgUrl = (path) => buildImgUrl(path, CDN_IMAGE);
+/** Helper ghép URL ảnh cho KKPhim (hỗ trợ bare filename từ v1/classic responses) */
+const imgUrl = (path, { pathImage = '', cdnImage = '' } = {}) => {
+  if (!path) return '/placeholder.jpg';
+  if (/^(https?:)?\/\//i.test(path) || path.startsWith('data:')) {
+    return path;
+  }
+  const cleanPath = path.replace(/^\/+/, '');
+  const baseCdn = (cdnImage || CDN_IMAGE).replace(/\/+$/, '');
+
+  // Bare filename (e.g. "abc.jpg"): preserve response pathImage or fallback to /upload/vod/
+  if (!cleanPath.includes('/')) {
+    const base = pathImage ? pathImage.replace(/\/+$/, '') : `${baseCdn}/upload/vod`;
+    return `${base}/${cleanPath}`;
+  }
+
+  return buildImgUrl(path, baseCdn);
+};
+
+const extractImageOpts = (res) => ({
+  pathImage: res?.pathImage || res?.data?.pathImage || '',
+  cdnImage: res?.data?.APP_DOMAIN_CDN_IMAGE || '',
+});
 
 /**
  * Chuẩn hóa đối tượng phim từ KKPhim về định dạng chung
  */
-export const normalizeKKPhimMovie = (movie) => {
+export const normalizeKKPhimMovie = (movie, imgOpts = {}) => {
   if (!movie) return null;
-  const finalThumb = movie.thumb_url ? imgUrl(movie.thumb_url) : (movie.poster_url ? imgUrl(movie.poster_url) : '/placeholder.jpg');
-  const finalPoster = movie.poster_url ? imgUrl(movie.poster_url) : (movie.thumb_url ? imgUrl(movie.thumb_url) : '/placeholder.jpg');
+  const finalThumb = movie.thumb_url ? imgUrl(movie.thumb_url, imgOpts) : (movie.poster_url ? imgUrl(movie.poster_url, imgOpts) : '/placeholder.jpg');
+  const finalPoster = movie.poster_url ? imgUrl(movie.poster_url, imgOpts) : (movie.thumb_url ? imgUrl(movie.thumb_url, imgOpts) : '/placeholder.jpg');
 
   return {
     ...movie,
@@ -37,6 +57,15 @@ const get = async (path) => {
   const res = await fetch(`${BASE_URL}${path}`);
   if (!res.ok) throw new Error(`[KKPhim] ${res.status} ${path}`);
   return res.json();
+};
+
+/** Try v1 endpoint first, fallback to classic endpoint; rethrow if both fail */
+const getWithClassicFallback = async (v1Path, classicPath) => {
+  try {
+    return await get(v1Path);
+  } catch {
+    return await get(classicPath);
+  }
 };
 
 const KKPHIM_TYPE_MAP = {
@@ -105,13 +134,17 @@ export const kkphimProvider = {
     try {
       const res = await get('/v1/api/home');
       const items = parseItems(res);
-      if (items.length > 0) return items.map(normalizeKKPhimMovie);
+      if (items.length > 0) {
+        const imgOpts = extractImageOpts(res);
+        return items.map((m) => normalizeKKPhimMovie(m, imgOpts));
+      }
     } catch {
       // Fallback
     }
     const res = await get('/danh-sach/phim-moi-cap-nhat?page=1');
     const items = parseItems(res);
-    return items.map(normalizeKKPhimMovie);
+    const imgOpts = extractImageOpts(res);
+    return items.map((m) => normalizeKKPhimMovie(m, imgOpts));
   },
 
   getNewMovies: async (opts = {}) => kkphimProvider.getMovieList('phim-moi-cap-nhat', opts),
@@ -222,21 +255,15 @@ export const kkphimProvider = {
       delete finalOpts.type;
     }
     const q = buildQueryString({ page: 1, ...finalOpts });
-    let res;
-
-    try {
-      res = await get(`/v1/api/danh-sach/${targetSlug}${q}`);
-    } catch {
-      try {
-        res = await get(`/danh-sach/${targetSlug}${q}`);
-      } catch {
-        res = { items: [] };
-      }
-    }
+    const res = await getWithClassicFallback(
+      `/v1/api/danh-sach/${targetSlug}${q}`,
+      `/danh-sach/${targetSlug}${q}`
+    );
     const items = parseItems(res);
+    const imgOpts = extractImageOpts(res);
     const pagination = res?.data?.params?.pagination || res?.pagination || null;
     return {
-      items: items.map(normalizeKKPhimMovie),
+      items: items.map((m) => normalizeKKPhimMovie(m, imgOpts)),
       pagination,
       titlePage: res?.data?.titlePage || '',
     };
@@ -249,31 +276,22 @@ export const kkphimProvider = {
       const typeSlug = mapKKPhimSlug(finalOpts.type);
       delete finalOpts.type;
       const q = buildQueryString({ page: 1, country: cleanSlug, ...finalOpts });
-      try {
-        res = await get(`/v1/api/danh-sach/${typeSlug}${q}`);
-      } catch {
-        try {
-          res = await get(`/danh-sach/${typeSlug}${q}`);
-        } catch {
-          res = { items: [] };
-        }
-      }
+      res = await getWithClassicFallback(
+        `/v1/api/danh-sach/${typeSlug}${q}`,
+        `/danh-sach/${typeSlug}${q}`
+      );
     } else {
       const q = buildQueryString({ page: 1, ...finalOpts });
-      try {
-        res = await get(`/v1/api/quoc-gia/${cleanSlug}${q}`);
-      } catch {
-        try {
-          res = await get(`/quoc-gia/${cleanSlug}${q}`);
-        } catch {
-          res = { items: [] };
-        }
-      }
+      res = await getWithClassicFallback(
+        `/v1/api/quoc-gia/${cleanSlug}${q}`,
+        `/quoc-gia/${cleanSlug}${q}`
+      );
     }
     const items = parseItems(res);
+    const imgOpts = extractImageOpts(res);
     const pagination = res?.data?.params?.pagination || res?.pagination || null;
     return {
-      items: items.map(normalizeKKPhimMovie),
+      items: items.map((m) => normalizeKKPhimMovie(m, imgOpts)),
       pagination,
       titlePage: res?.data?.titlePage || '',
     };
@@ -286,31 +304,22 @@ export const kkphimProvider = {
       const typeSlug = mapKKPhimSlug(finalOpts.type);
       delete finalOpts.type;
       const q = buildQueryString({ page: 1, category: cleanSlug, ...finalOpts });
-      try {
-        res = await get(`/v1/api/danh-sach/${typeSlug}${q}`);
-      } catch {
-        try {
-          res = await get(`/danh-sach/${typeSlug}${q}`);
-        } catch {
-          res = { items: [] };
-        }
-      }
+      res = await getWithClassicFallback(
+        `/v1/api/danh-sach/${typeSlug}${q}`,
+        `/danh-sach/${typeSlug}${q}`
+      );
     } else {
       const q = buildQueryString({ page: 1, ...finalOpts });
-      try {
-        res = await get(`/v1/api/the-loai/${cleanSlug}${q}`);
-      } catch {
-        try {
-          res = await get(`/the-loai/${cleanSlug}${q}`);
-        } catch {
-          res = { items: [] };
-        }
-      }
+      res = await getWithClassicFallback(
+        `/v1/api/the-loai/${cleanSlug}${q}`,
+        `/the-loai/${cleanSlug}${q}`
+      );
     }
     const items = parseItems(res);
+    const imgOpts = extractImageOpts(res);
     const pagination = res?.data?.params?.pagination || res?.pagination || null;
     return {
-      items: items.map(normalizeKKPhimMovie),
+      items: items.map((m) => normalizeKKPhimMovie(m, imgOpts)),
       pagination,
       titlePage: res?.data?.titlePage || '',
     };
@@ -323,31 +332,22 @@ export const kkphimProvider = {
       const typeSlug = mapKKPhimSlug(finalOpts.type);
       delete finalOpts.type;
       const q = buildQueryString({ page: 1, year: yearStr, ...finalOpts });
-      try {
-        res = await get(`/v1/api/danh-sach/${typeSlug}${q}`);
-      } catch {
-        try {
-          res = await get(`/danh-sach/${typeSlug}${q}`);
-        } catch {
-          res = { items: [] };
-        }
-      }
+      res = await getWithClassicFallback(
+        `/v1/api/danh-sach/${typeSlug}${q}`,
+        `/danh-sach/${typeSlug}${q}`
+      );
     } else {
       const q = buildQueryString({ page: 1, ...finalOpts });
-      try {
-        res = await get(`/v1/api/nam/${yearStr}${q}`);
-      } catch {
-        try {
-          res = await get(`/nam/${yearStr}${q}`);
-        } catch {
-          res = { items: [] };
-        }
-      }
+      res = await getWithClassicFallback(
+        `/v1/api/nam/${yearStr}${q}`,
+        `/nam/${yearStr}${q}`
+      );
     }
     const items = parseItems(res);
+    const imgOpts = extractImageOpts(res);
     const pagination = res?.data?.params?.pagination || res?.pagination || null;
     return {
-      items: items.map(normalizeKKPhimMovie),
+      items: items.map((m) => normalizeKKPhimMovie(m, imgOpts)),
       pagination,
       titlePage: res?.data?.titlePage || '',
     };
@@ -355,20 +355,15 @@ export const kkphimProvider = {
 
   searchMovies: async (keyword, page = 1, limit = 24, opts = {}) => {
     const q = buildQueryString({ keyword, page, limit, ...opts });
-    let res;
-    try {
-      res = await get(`/v1/api/tim-kiem${q}`);
-    } catch {
-      try {
-        res = await get(`/tim-kiem${q}`);
-      } catch {
-        res = { items: [] };
-      }
-    }
+    const res = await getWithClassicFallback(
+      `/v1/api/tim-kiem${q}`,
+      `/tim-kiem${q}`
+    );
     const items = parseItems(res);
+    const imgOpts = extractImageOpts(res);
     const pagination = res?.data?.params?.pagination || res?.pagination || null;
     return {
-      items: items.map(normalizeKKPhimMovie),
+      items: items.map((m) => normalizeKKPhimMovie(m, imgOpts)),
       pagination,
       titlePage: res?.data?.titlePage || '',
     };
@@ -456,7 +451,7 @@ export const kkphimProvider = {
       throw new Error(`[KKPhim] Movie not found: ${slug}`);
     }
     return {
-      movie: normalizeKKPhimMovie(movie),
+      movie: normalizeKKPhimMovie(movie, extractImageOpts(res)),
       episodes: res.episodes || res?.data?.item?.episodes || [],
       breadCrumb: res.breadCrumb || res?.data?.breadCrumb || [],
       provider: 'kkphim',

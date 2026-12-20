@@ -111,40 +111,55 @@ export default function MyListHistoryPage() {
     setSearchParams({ tab });
   };
 
+  const historyReqIdRef = useRef(0);
+  const savedReqIdRef = useRef(0);
+
   const fetchHistory = React.useCallback(async (page = 1) => {
+    const reqId = ++historyReqIdRef.current;
     setLoading(true);
     try {
       const res = await movieApi.getHistory(page, pageSize, targetSource);
+      if (reqId !== historyReqIdRef.current) return;
       if (res.data.success) {
         setHistory(res.data.data);
         setHistoryTotal(res.data.pagination?.total || 0);
         setHistoryPage(page);
       }
     } catch (err) {
+      if (reqId !== historyReqIdRef.current) return;
       console.error(err);
     } finally {
-      setLoading(false);
+      if (reqId === historyReqIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [pageSize, targetSource]);
 
   const fetchSaved = React.useCallback(async (page = 1) => {
+    const reqId = ++savedReqIdRef.current;
     setLoading(true);
     try {
       const res = await movieApi.getFavorites(page, pageSize, targetSource);
+      if (reqId !== savedReqIdRef.current) return;
       if (res.data.success) {
         setSaved(res.data.data);
         setSavedTotal(res.data.pagination?.total || 0);
         setSavedPage(page);
       }
     } catch (err) {
+      if (reqId !== savedReqIdRef.current) return;
       console.error(err);
     } finally {
-      setLoading(false);
+      if (reqId === savedReqIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [pageSize, targetSource]);
 
   useEffect(() => {
     if (authLoading || !selectedProfile) return;
+    historyReqIdRef.current += 1;
+    savedReqIdRef.current += 1;
     fetchedSlugs.current.clear();
     setHistory([]);
     setSaved([]);
@@ -154,6 +169,8 @@ export default function MyListHistoryPage() {
     else fetchSaved(1);
 
     const handleServerChanged = () => {
+      historyReqIdRef.current += 1;
+      savedReqIdRef.current += 1;
       fetchedSlugs.current.clear();
       setHistory([]);
       setSaved([]);
@@ -164,7 +181,11 @@ export default function MyListHistoryPage() {
     };
 
     window.addEventListener("gp_server_changed", handleServerChanged);
-    return () => window.removeEventListener("gp_server_changed", handleServerChanged);
+    return () => {
+      historyReqIdRef.current += 1;
+      savedReqIdRef.current += 1;
+      window.removeEventListener("gp_server_changed", handleServerChanged);
+    };
   }, [activeTab, sourceFilter, selectedProfile, authLoading, pageSize, fetchHistory, fetchSaved]);
 
   // Scroll to top whenever page number changes
@@ -247,12 +268,16 @@ export default function MyListHistoryPage() {
   useEffect(() => {
     if (!currentItems || currentItems.length === 0) return;
     let cancelled = false;
+    const pendingKeys = new Set();
+    const slugsSet = fetchedSlugs.current;
 
     currentItems.forEach(item => {
       const cacheKey = getItemKey(item);
-      if (item.slug && !fetchedSlugs.current.has(cacheKey)) {
-        fetchedSlugs.current.add(cacheKey);
+      if (item.slug && !slugsSet.has(cacheKey)) {
+        slugsSet.add(cacheKey);
+        pendingKeys.add(cacheKey);
         movieService.getMovieDetailBySource(item.slug, item.source).then(res => {
+          pendingKeys.delete(cacheKey);
           if (cancelled) return;
           const detail = res?.movie ? { ...res.movie, episodes: res.episodes } : (res?.data?.item || res);
           if (detail) {
@@ -261,6 +286,7 @@ export default function MyListHistoryPage() {
             setFailedSlugs(prev => ({ ...prev, [cacheKey]: true }));
           }
         }).catch(err => {
+          pendingKeys.delete(cacheKey);
           if (cancelled) return;
           console.error("Failed to fetch detail for", item.slug, err);
           setFailedSlugs(prev => ({ ...prev, [cacheKey]: true }));
@@ -270,6 +296,7 @@ export default function MyListHistoryPage() {
 
     return () => {
       cancelled = true;
+      pendingKeys.forEach(k => slugsSet.delete(k));
     };
   }, [currentItems, targetSource]);
 

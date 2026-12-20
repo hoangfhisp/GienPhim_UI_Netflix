@@ -45,6 +45,8 @@ export default function WatchPage() {
 
   const epSlug = searchParams.get('ep') || '';
   const serverIdx = parseInt(searchParams.get('server') || '0', 10);
+  const sourceParam = searchParams.get('source');
+  const requestedSource = sourceParam === 'kkphim' || sourceParam === 'ophim' ? sourceParam : null;
 
   const { isAuthenticated, selectedProfile } = useAuth();
   const [movie, setMovie] = useState(null);
@@ -131,10 +133,15 @@ export default function WatchPage() {
   };
 
   useEffect(() => {
+    let cancelled = false;
     setTimeout(() => setLoading(true), 0);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    movieService.getMovieDetail(slug)
+    const detailPromise = requestedSource
+      ? movieService.getMovieDetailBySource(slug, requestedSource)
+      : movieService.getMovieDetail(slug);
+    detailPromise
       .then(res => {
+        if (cancelled) return;
         const item = res?.movie ? { ...res.movie, episodes: res.episodes } : (res?.data?.item || res?.item || res);
         if (!item) return;
         setMovie(item);
@@ -142,31 +149,35 @@ export default function WatchPage() {
         const cat = item.category?.[0]?.slug;
         if (cat) {
           movieService.getByCategory(cat, { page: 1, limit: 14 })
-            .then(r2 => setCatRelated(parseItems(r2).filter(m => m.slug !== slug)))
+            .then(r2 => { if (!cancelled) setCatRelated(parseItems(r2).filter(m => m.slug !== slug)); })
             .catch(() => { });
         }
 
         const country = item.country?.[0]?.slug;
         if (country) {
           movieService.getByCountry(country, { page: 1, limit: 14 })
-            .then(rC => setCountryRelated(parseItems(rC).filter(m => m.slug !== slug)))
+            .then(rC => { if (!cancelled) setCountryRelated(parseItems(rC).filter(m => m.slug !== slug)); })
             .catch(() => { });
         }
 
         movieService.getFranchiseMovies(item, slug)
           .then(rF => {
+            if (cancelled) return;
             const items = parseItems(rF);
             if (items.length > 0) setFranchise(items);
           })
           .catch(() => { });
 
         movieService.getRelatedMoviesByKeywords(slug, slug)
-          .then(items => setKwRelated(items))
+          .then(items => { if (!cancelled) setKwRelated(items); })
           .catch(() => { });
       })
       .catch(() => { })
-      .finally(() => setLoading(false));
-  }, [slug]);
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, requestedSource]);
 
   useEffect(() => {
     setTimeout(() => setSelServer(serverIdx), 0);
@@ -193,6 +204,8 @@ export default function WatchPage() {
     const next = new URLSearchParams();
     next.set('ep', ep.slug);
     next.set('server', si);
+    const activeSource = requestedSource || movie?.provider;
+    if (activeSource) next.set('source', activeSource);
     setSP(next);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
