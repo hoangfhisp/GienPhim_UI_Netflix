@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { imgUrl } from '@/services/ophimApi';
+import { imgUrl } from '@/services/movieService';
 import './SpotlightSection.css';
 import { getPath, useLang } from '@/utils/lang';
 import ImageWithFallback from '@/components/ImageWithFallback/ImageWithFallback';
@@ -172,7 +172,15 @@ export default function SpotlightSection({ title, items = [], seeAllLink, loadin
                 src={imgUrl(m.thumb_url)}
                 alt={m.name}
                 title={m.name}
+                role="button"
+                tabIndex={0}
                 onClick={() => setActiveIdx(i)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setActiveIdx(i);
+                  }
+                }}
               />
             ))}
           </div>

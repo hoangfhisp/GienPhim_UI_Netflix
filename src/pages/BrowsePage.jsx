@@ -1,10 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useSearchParams, Link, useNavigate } from 'react-router-dom';
-import {
-  getMovieList, getByCategory, getByCountry, getByYear, searchMovies,
-  getCategories, getCountries,
+import movieService, {
   parseItems, parsePagination, imgUrl,
-} from '@/services/ophimApi';
+} from '@/services/movieService';
 import Pagination from '@/components/Pagination/Pagination';
 import ImageWithFallback from '@/components/ImageWithFallback/ImageWithFallback';
 import './BrowsePage.css';
@@ -24,7 +22,7 @@ const FilterIcon = () => (
 );
 
 /* ─────────────── STATIC DATA ─────────────── */
-const YEARS = Array.from({ length: 20 }, (_, i) => 2025 - i);
+const YEARS = Array.from({ length: 20 }, (_, i) => new Date().getFullYear() - i);
 
 const SORT_OPTIONS = [
   { value: 'modified.time', label: 'M\u1edbi c\u1eadp nh\u1eadt' },
@@ -49,6 +47,7 @@ const SLUG_LABELS = {
   'phim-vietsub': 'Phim Vietsub',
   'phim-thuyet-minh': 'Phim Thuyết Minh',
   'phim-long-tien': 'Phim Lồng Tiếng',
+  'phim-long-tieng': 'Phim Lồng Tiếng',
   'phim-bo-dang-chieu': 'Phim Bộ Đang Chiếu',
   'phim-bo-hoan-thanh': 'Phim Bộ Hoàn Thành',
   'phim-sap-chieu': 'Phim Sắp Chiếu',
@@ -133,6 +132,7 @@ export default function BrowsePage({ type = 'list' }) {
   const catFilter = searchParams.get('category') || '';
   const ctrFilter = searchParams.get('country') || '';
   const typeFilter = searchParams.get('type') || '';
+  const langFilter = searchParams.get('sort_lang') || '';
   const sortField = searchParams.get('sort_field') || 'modified.time';
   const sortType = searchParams.get('sort_type') || 'desc';
 
@@ -146,11 +146,11 @@ export default function BrowsePage({ type = 'list' }) {
 
   /* ── Fetch filter metadata once ── */
   useEffect(() => {
-    getCategories().then(r => {
+    movieService.getCategories().then(r => {
       const items = parseItems(r);
       if (items.length) setCategories(items);
     }).catch(() => { });
-    getCountries().then(r => {
+    movieService.getCountries().then(r => {
       const items = parseItems(r);
       if (items.length) setCountries(items);
     }).catch(() => { });
@@ -171,15 +171,26 @@ export default function BrowsePage({ type = 'list' }) {
         year: yearFilter || undefined,
         category: catFilter || undefined,
         country: ctrFilter || undefined,
+        sort_lang: langFilter || undefined,
         type: typeFilter || undefined,
       };
 
       let res;
-      if (type === 'search') res = await searchMovies(keywordParam, pg, LIMIT);
-      else if (type === 'list') res = await getMovieList(slug, opts);
-      else if (type === 'category') res = await getByCategory(slug, opts);
-      else if (type === 'country') res = await getByCountry(slug, opts);
-      else if (type === 'year') res = await getByYear(slug, opts);
+      if (type === 'search') {
+        const searchOpts = {
+          sort_field: sortField,
+          sort_type: sortType,
+          year: yearFilter || undefined,
+          category: catFilter || undefined,
+          country: ctrFilter || undefined,
+          sort_lang: langFilter || undefined,
+        };
+        res = await movieService.searchMovies(keywordParam, pg, LIMIT, searchOpts);
+      }
+      else if (type === 'list') res = await movieService.getMovieList(slug, opts);
+      else if (type === 'category') res = await movieService.getByCategory(slug, opts);
+      else if (type === 'country') res = await movieService.getByCountry(slug, opts);
+      else if (type === 'year') res = await movieService.getByYear(slug, opts);
 
       setItems(parseItems(res));
       const pg2 = parsePagination(res);
@@ -193,20 +204,22 @@ export default function BrowsePage({ type = 'list' }) {
       if (type === 'search') {
         t_title = `${t.browse.searchResult}: ${keywordParam}`;
       } else {
-        t_title = res?.data?.params?.type_slug?.text ||
+        t_title =
+          res?.titlePage ||
+          res?.data?.titlePage ||
+          res?.data?.params?.type_slug?.text ||
           res?.data?.type_name ||
           t.browse.slugLabels[slug] ||
           SLUG_LABELS[slug] ||
           slug?.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) || '';
       }
       setTitle(t_title);
-      document.title = `${t_title ? t_title + ' - ' : ''}GienPhim`;
     } catch (e) {
       console.warn('[BrowsePage]', e);
     } finally {
       setLoading(false);
     }
-  }, [slug, type, sortField, sortType, yearFilter, catFilter, ctrFilter, typeFilter, keywordParam, t]);
+  }, [slug, type, sortField, sortType, yearFilter, catFilter, ctrFilter, langFilter, typeFilter, keywordParam, t]);
 
   useEffect(() => {
     fetchData(page);
@@ -232,16 +245,43 @@ export default function BrowsePage({ type = 'list' }) {
   const catOptions = [{ value: '', label: t.browse.allCategories }, ...categories.map(c => ({ value: c.slug, label: c.name }))];
   const ctrOptions = [{ value: '', label: t.browse.allCountries }, ...countries.map(c => ({ value: c.slug, label: c.name }))];
   const yearOptions = [{ value: '', label: t.browse.allYears }, ...YEARS.map(y => ({ value: String(y), label: String(y) }))];
+  const langOptions = [
+    { value: '', label: t.browse.allLanguages || 'Tất cả ngôn ngữ' },
+    { value: 'vietsub', label: t.browse.langVietsub || 'Vietsub' },
+    { value: 'thuyet-minh', label: t.browse.langThuyetMinh || 'Thuyết Minh' },
+    { value: 'long-tieng', label: t.browse.langLongTieng || 'Lồng Tiếng' },
+  ];
+
+  const FIXED_TYPE_SLUGS = ['phim-bo', 'phim-le', 'hoat-hinh', 'tv-shows'];
+  const FIXED_LANG_SLUGS = ['phim-vietsub', 'phim-thuyet-minh', 'phim-long-tieng', 'phim-long-tien'];
+  const showTypeFilter = type !== 'search' && !(type === 'list' && FIXED_TYPE_SLUGS.includes(slug));
+  const showLangFilter = !(type === 'list' && FIXED_LANG_SLUGS.includes(slug));
+
+  const resolvedTitle =
+    (type === 'category' && categories.find(c => c.slug === slug)?.name) ||
+    (type === 'country' && countries.find(c => c.slug === slug)?.name) ||
+    title;
+
+  useEffect(() => {
+    document.title = `${resolvedTitle ? resolvedTitle + ' - ' : ''}GienPhim`;
+  }, [resolvedTitle]);
 
   /* Check if filter is "active" (has any non-default value) */
-  const hasFilter = yearFilter || catFilter || ctrFilter || typeFilter || sortField !== 'modified.time';
+  const hasFilter = yearFilter || catFilter || ctrFilter || typeFilter || langFilter || sortField !== 'modified.time' || sortType !== 'desc';
+
+  const handleClearFilters = () => {
+    const next = new URLSearchParams();
+    if (type === 'search' && keywordParam) next.set('keyword', keywordParam);
+    next.set('page', '1');
+    setSearchParams(next);
+  };
 
   return (
     <div className="browse">
       {/* ── PAGE HEADER ── */}
       <div className="browse__head">
         <div className="browse__head-left">
-          <h1 className="browse__title">{title || <span className="skeleton" style={{ width: 200, height: 32, display: 'inline-block', borderRadius: 6 }} />}</h1>
+          <h1 className="browse__title">{resolvedTitle || <span className="skeleton" style={{ width: 200, height: 32, display: 'inline-block', borderRadius: 6 }} />}</h1>
           {!loading && (
             <p className="browse__meta">
               {pagination.totalItems.toLocaleString()} {t.browse.moviesCount}
@@ -251,80 +291,88 @@ export default function BrowsePage({ type = 'list' }) {
         </div>
       </div>
 
-      {/* ── FILTER BAR (Ẩn khi tìm kiếm) ── */}
-      {type !== 'search' && (
-        <div className="browse__filters">
-          <div className="browse__filter-icon"><FilterIcon /> {t.browse.filters}</div>
+      {/* ── FILTER BAR ── */}
+      <div className="browse__filters">
+        <div className="browse__filter-icon"><FilterIcon /> {t.browse.filters}</div>
 
-          {/* Sort */}
-          <FilterSelect
-            label={t.browse.sort}
-            value={`${sortField}|${sortType}`}
-            options={[
-              { value: 'modified.time|desc', label: t.browse.sortNew },
-              { value: 'modified.time|asc', label: t.browse.sortOld },
-              { value: 'year|desc', label: t.browse.sortYear },
-              { value: 'year|asc', label: t.browse.sortYearOld },
-            ]}
-            onChange={(v) => {
-              const [sf, st] = v.split('|');
-              const next = new URLSearchParams(searchParams);
-              next.set('sort_field', sf); next.set('sort_type', st); next.set('page', '1');
-              setSearchParams(next);
-            }}
-          />
+        {/* Sort */}
+        <FilterSelect
+          label={t.browse.sort}
+          value={`${sortField}|${sortType}`}
+          options={[
+            { value: 'modified.time|desc', label: t.browse.sortNew },
+            { value: 'modified.time|asc', label: t.browse.sortOld },
+            { value: 'year|desc', label: t.browse.sortYear },
+            { value: 'year|asc', label: t.browse.sortYearOld },
+          ]}
+          onChange={(v) => {
+            const [sf, st] = v.split('|');
+            const next = new URLSearchParams(searchParams);
+            next.set('sort_field', sf); next.set('sort_type', st); next.set('page', '1');
+            setSearchParams(next);
+          }}
+        />
 
-          {/* Năm */}
+        {/* Năm */}
+        {type !== 'year' && (
           <FilterSelect
             label={t.browse.year}
             value={yearFilter}
             options={yearOptions}
             onChange={(v) => setFilter('year', v)}
           />
+        )}
 
-          {/* Thể loại (ẩn khi đang ở trang thể loại) */}
-          {type !== 'category' && (
-            <FilterSelect
-              label={t.browse.category}
-              value={catFilter}
-              options={catOptions}
-              onChange={(v) => setFilter('category', v)}
-            />
-          )}
+        {/* Thể loại (ẩn khi đang ở trang thể loại) */}
+        {type !== 'category' && (
+          <FilterSelect
+            label={t.browse.category}
+            value={catFilter}
+            options={catOptions}
+            onChange={(v) => setFilter('category', v)}
+          />
+        )}
 
-          {/* Quốc gia (ẩn khi đang ở trang quốc gia) */}
-          {type !== 'country' && (
-            <FilterSelect
-              label={t.browse.country}
-              value={ctrFilter}
-              options={ctrOptions}
-              onChange={(v) => setFilter('country', v)}
-            />
-          )}
+        {/* Quốc gia (ẩn khi đang ở trang quốc gia) */}
+        {type !== 'country' && (
+          <FilterSelect
+            label={t.browse.country}
+            value={ctrFilter}
+            options={ctrOptions}
+            onChange={(v) => setFilter('country', v)}
+          />
+        )}
 
-          {/* Loại phim */}
+        {/* Ngôn ngữ */}
+        {showLangFilter && (
+          <FilterSelect
+            label={t.browse.language || 'Ngôn ngữ'}
+            value={langFilter}
+            options={langOptions}
+            onChange={(v) => setFilter('sort_lang', v)}
+          />
+        )}
+
+        {/* Loại phim (ẩn ở trang tìm kiếm hoặc trang đã cố định loại) */}
+        {showTypeFilter && (
           <FilterSelect
             label={t.browse.type}
             value={typeFilter}
             options={TYPE_OPTIONS}
             onChange={(v) => setFilter('type', v)}
           />
+        )}
 
-          {/* Clear filters */}
-          {hasFilter && (
-            <button
-              className="browse__filter-clear"
-              onClick={() => {
-                const next = new URLSearchParams();
-                next.set('page', '1');
-                setSearchParams(next);
-              }}
-            >
-              {t.browse.clearFilter} ✕
-            </button>
-          )}
-        </div>
-      )}
+        {/* Clear filters */}
+        {hasFilter && (
+          <button
+            className="browse__filter-clear"
+            onClick={handleClearFilters}
+          >
+            {t.browse.clearFilter} ✕
+          </button>
+        )}
+      </div>
 
       {/* ── MOVIE GRID ── */}
       {loading ? (
@@ -338,7 +386,7 @@ export default function BrowsePage({ type = 'list' }) {
       ) : items.length === 0 ? (
         <div className="browse__empty">
           <p>{t.browse.noMoviesFound}</p>
-          <button className="browse__filter-clear" style={{ marginTop: 16 }} onClick={() => setSearchParams({ page: '1' })}>
+          <button className="browse__filter-clear" style={{ marginTop: 16 }} onClick={handleClearFilters}>
             {t.browse.clearFilter}
           </button>
         </div>

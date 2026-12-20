@@ -3,7 +3,9 @@
    ============================================ */
 
 .cat-section {
-  padding: 24px 40px 8px;
+  position: relative;
+  z-index: 5;
+  padding: 28px 40px 12px;
 }
 
 .cat-section__title {
@@ -11,6 +13,17 @@
   font-weight: 700;
   color: #fff;
   margin-bottom: 16px;
+  position: relative;
+  z-index: 6;
+}
+
+body.dark-night .cat-section {
+  position: relative;
+  z-index: 5;
+}
+
+body.dark-night .cat-section__title {
+  color: #111111;
 }
 
 .cat-grid {

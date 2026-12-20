@@ -8,6 +8,10 @@ export default function NotFoundPage() {
 
   useEffect(() => {
     document.title = `${t.notFound.title} - ${t.notFound.subtitle} - GienPhim`;
+    document.body.classList.add('hide-layout-nav');
+    return () => {
+      document.body.classList.remove('hide-layout-nav');
+    };
   }, [t.notFound]);
 
   return (

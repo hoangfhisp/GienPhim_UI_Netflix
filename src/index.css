@@ -39,7 +39,7 @@
   --hero-grad-mobile: linear-gradient(to bottom,
       rgba(8, 8, 8, 0.10) 0%,
       rgba(8, 8, 8, 0.62) 55%,
-      rgba(20, 20, 20, 0.98) 100%);
+      rgba(20, 20, 20, 1.00) 100%);
 
   /* Spotlight */
   --spotlight-bg: #111;
@@ -77,13 +77,68 @@
   /* Hero badge & tag (dark mode defaults) */
   --hero-badge-border: rgba(255, 255, 255, 0.32);
   --hero-badge-bg: rgba(255, 255, 255, 0.05);
+  --hero-badge-color: var(--text-primary);
+
+  --hero-badge-imdb-bg: rgba(245, 197, 24, 0.1);
+  --hero-badge-imdb-border: #f5c518;
+  --hero-badge-imdb-color: var(--text-primary);
+
+  --hero-badge-ep-bg: rgba(70, 211, 105, 0.18);
+  --hero-badge-ep-border: rgba(70, 211, 105, 0.55);
+  --hero-badge-ep-color: var(--green-active);
+
+  --hero-badge-quality-bg: var(--netflix-red);
+  --hero-badge-quality-border: var(--netflix-red);
+  --hero-badge-quality-color: #ffffff;
+
   --hero-tag-color: #fff;
   --hero-tag-bg: rgba(255, 255, 255, 0.12);
   --hero-tag-border: rgba(255, 255, 255, 0.15);
 
+  /* Buttons on mobile (dark mode defaults) */
+  --hero-play-bg-mobile: linear-gradient(to right, #ff4626, #f8b0a1);
+  --hero-play-color-mobile: #000000;
+  --hero-play-svg-fill-mobile: #000000;
+
+  --hero-info-bg-mobile: #ffffff;
+  --hero-info-color-mobile: #000000;
+  --hero-info-svg-stroke-mobile: #000000;
+
+  /* Mobile-specific badge design tokens (dark mode defaults) */
+  --hero-badge-border-mobile: rgba(255, 255, 255, 0.32);
+  --hero-badge-bg-mobile: rgba(255, 255, 255, 0.05);
+  --hero-badge-color-mobile: var(--text-primary);
+
+  --hero-badge-imdb-bg-mobile: transparent;
+  --hero-badge-imdb-border-mobile: #f5c518;
+  --hero-badge-imdb-color-mobile: var(--text-primary);
+
+  --hero-badge-ep-bg-mobile: #ffffff;
+  --hero-badge-ep-border-mobile: #ffffff;
+  --hero-badge-ep-color-mobile: #000000;
+
+  --hero-badge-quality-bg-mobile: transparent;
+  --hero-badge-quality-border-mobile: rgba(255, 255, 255, 0.6);
+  --hero-badge-quality-color-mobile: #ffffff;
+
+  /* Titles & metadata on mobile (dark mode defaults) */
+  --hero-title-color-mobile: var(--text-title);
+  --hero-origin-color-mobile: #ff654a;
+  --hero-desc-color-mobile: rgba(255, 255, 255, 0.75);
+  --hero-title-shadow-mobile: 0 2px 8px rgba(0, 0, 0, 0.9);
+  --hero-origin-shadow-mobile: 0 1px 4px rgba(0, 0, 0, 0.8);
+
   /* Card episode badge */
   --card-ep-bg: rgba(0, 0, 0, 0.85);
   --card-ep-color: var(--green-active);
+
+  /* Header settings button */
+  --btn-settings-bg: rgba(255, 255, 255, 0.08);
+  --btn-settings-border: rgba(255, 255, 255, 0.034);
+  --btn-settings-color: #e5e5e5;
+  --btn-settings-hover-bg: rgba(255, 255, 255, 0.18);
+  --btn-settings-hover-border: rgba(255, 255, 255, 0.3);
+  --btn-settings-hover-color: #ffffff;
 }
 
 /* ── DARK NIGHT THEME (Light/Premium B&W mode) ───────────────────────────────
@@ -127,10 +182,66 @@ body.dark-night {
       rgba(255, 255, 255, 0.00) 100%);
   --hero-grad-bottom: linear-gradient(to top, #ffffff 0%, rgba(255, 255, 255, 0) 100%);
   --hero-grad-mobile: linear-gradient(to bottom,
-      rgba(255, 255, 255, 0.12) 0%,
-      rgba(255, 255, 255, 0.65) 55%,
-      rgba(255, 255, 255, 1.00) 100%);
+      rgba(255, 255, 255, 0.0) 0%,
+      rgba(255, 255, 255, 0.15) 30%,
+      rgba(255, 255, 255, 0.70) 55%,
+      rgba(255, 255, 255, 1.00) 72%,
+      #ffffff 100%);
   --hero-title-shadow: 0 1px 8px rgba(255, 255, 255, 0.9), 0 0 24px rgba(255, 255, 255, 0.5);
+
+  /* Hero badge & tag (light mode overrides) */
+  --hero-badge-border: rgba(0, 0, 0, 0.18);
+  --hero-badge-bg: rgba(0, 0, 0, 0.05);
+  --hero-badge-color: #333333;
+
+  --hero-badge-imdb-bg: transparent;
+  --hero-badge-imdb-border: #f5c518;
+  --hero-badge-imdb-color: #111111;
+
+  --hero-badge-ep-bg: #111111;
+  --hero-badge-ep-border: #111111;
+  --hero-badge-ep-color: #ffffff;
+
+  --hero-badge-quality-bg: transparent;
+  --hero-badge-quality-border: rgba(0, 0, 0, 0.25);
+  --hero-badge-quality-color: #333333;
+
+  --hero-tag-color: #333333;
+  --hero-tag-bg: rgba(0, 0, 0, 0.05);
+  --hero-tag-border: rgba(0, 0, 0, 0.18);
+
+  /* Buttons on mobile (light mode overrides) */
+  --hero-play-bg-mobile: linear-gradient(to right, #ff4626, #f8b0a1);
+  --hero-play-color-mobile: #000000;
+  --hero-play-svg-fill-mobile: #000000;
+
+  --hero-info-bg-mobile: #111111;
+  --hero-info-color-mobile: #ffffff;
+  --hero-info-svg-stroke-mobile: #ffffff;
+
+  /* Mobile-specific badge design tokens (light mode overrides) */
+  --hero-badge-border-mobile: #111111;
+  --hero-badge-bg-mobile: transparent;
+  --hero-badge-color-mobile: #111111;
+
+  --hero-badge-imdb-bg-mobile: transparent;
+  --hero-badge-imdb-border-mobile: #f5c518;
+  --hero-badge-imdb-color-mobile: #111111;
+
+  --hero-badge-ep-bg-mobile: #111111;
+  --hero-badge-ep-border-mobile: #111111;
+  --hero-badge-ep-color-mobile: #ffffff;
+
+  --hero-badge-quality-bg-mobile: transparent;
+  --hero-badge-quality-border-mobile: #111111;
+  --hero-badge-quality-color-mobile: #111111;
+
+  /* Titles & metadata on mobile (light mode overrides) */
+  --hero-title-color-mobile: #111111;
+  --hero-origin-color-mobile: var(--netflix-red);
+  --hero-desc-color-mobile: #495057;
+  --hero-title-shadow-mobile: 0 1px 8px rgba(255, 255, 255, 0.9), 0 0 24px rgba(255, 255, 255, 0.5);
+  --hero-origin-shadow-mobile: none;
 
   /* Spotlight */
   --spotlight-bg: #ffffff;
@@ -175,6 +286,14 @@ body.dark-night {
   /* Card episode badge */
   --card-ep-bg: rgba(0, 0, 0, 0.06);
   --card-ep-color: #0f5132;
+
+  /* Header settings button (light mode) */
+  --btn-settings-bg: rgba(0, 0, 0, 0.05);
+  --btn-settings-border: rgba(0, 0, 0, 0.15);
+  --btn-settings-color: #333333;
+  --btn-settings-hover-bg: rgba(0, 0, 0, 0.1);
+  --btn-settings-hover-border: rgba(0, 0, 0, 0.25);
+  --btn-settings-hover-color: #000000;
 }
 
 *,
@@ -279,6 +398,14 @@ img {
   animation: shimmer 1.4s ease-in-out infinite;
   border-radius: 6px;
   display: block;
+}
+
+body.dark-night .skeleton {
+  background: linear-gradient(90deg,
+      #e9ecef 25%,
+      #f8f9fa 50%,
+      #e9ecef 75%) !important;
+  background-size: 600px 100% !important;
 }
 
 /* Slightly lighter variant for use on dark cards */
@@ -489,40 +616,11 @@ body.gp-theme-changing * {
 /* Touch device overrides */
 @media (hover: none) and (pointer: coarse) {
 
-  /* Tắt transition & animation */
-  *,
-  *::before,
-  *::after {
-    transition-duration: 0ms !important;
-    animation-duration: 0ms !important;
-  }
 
-  /* Giữ lại skeleton shimmer */
-  .skeleton,
-  .skeleton--light {
-    animation-duration: 1.4s !important;
-  }
 
   /* Tắt cursor pointer */
   * {
     cursor: default !important;
-  }
-
-  /* Tắt hover state tích lũy sau khi tap */
-  *:hover {
-    pointer-events: none;
-  }
-
-  /* Cho phép tương tác trên các phần tử clickable */
-  a,
-  button,
-  input,
-  select,
-  textarea,
-  [role="button"],
-  [tabindex],
-  label {
-    pointer-events: auto !important;
   }
 
   /* Card phim */

@@ -1,9 +1,11 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { useParams, useSearchParams, Link, useNavigate } from 'react-router-dom';
-import { getMovieDetail, getByCategory, getByCountry, searchMovies, parseItems, imgUrl } from '@/services/ophimApi';
+import { useParams, useSearchParams, Link, useNavigate, Navigate } from 'react-router-dom';
+import movieService, { parseItems, imgUrl } from '@/services/movieService';
 import { movieApi } from '@/services/movieApi';
 import { useAuth } from '@/contexts/AuthContext';
 import Header from '@/components/header/Header';
+import NotFoundPage from '@/pages/NotFoundPage';
+
 import MovieRow from '@/components/MovieRow/MovieRow';
 import FranchiseSection from '@/components/FranchiseSection/FranchiseSection';
 import EpisodeList from '@/components/EpisodeList/EpisodeList';
@@ -43,6 +45,8 @@ export default function WatchPage() {
 
   const epSlug = searchParams.get('ep') || '';
   const serverIdx = parseInt(searchParams.get('server') || '0', 10);
+  const sourceParam = searchParams.get('source');
+  const requestedSource = sourceParam === 'kkphim' || sourceParam === 'ophim' ? sourceParam : null;
 
   const { isAuthenticated, selectedProfile } = useAuth();
   const [movie, setMovie] = useState(null);
@@ -55,6 +59,7 @@ export default function WatchPage() {
   const [franchise, setFranchise] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selServer, setSelServer] = useState(serverIdx);
+  const loadedSourceRef = useRef({ slug: null, provider: null });
 
   /* PiPContext API mới */
   const { registerVideo, registerSlot, startVideo, startPiP,
@@ -83,33 +88,26 @@ export default function WatchPage() {
     };
   }, []);
 
-  const loadRelatedByKeywords = useCallback(async (slug, currentSlug) => {
-    try {
-      const r = await searchMovies(slug, 1, 10);
-      const items = parseItems(r);
-      setKwRelated(items.filter(m => m.slug !== currentSlug).slice(0, 18));
-    } catch (_) { }
-  }, []);
-
   useEffect(() => {
     const checkFavoriteStatus = async () => {
       try {
-        const res = await movieApi.checkFavorite(slug);
+        const res = await movieApi.checkFavorite(slug, movie?.provider);
         if (res.data.success && res.data.data.isFavorited) {
           setIsSaved(true);
           if (res.data.data.favoriteId) setFavoriteId(res.data.data.favoriteId);
         } else {
           setIsSaved(false);
+          setFavoriteId(null);
         }
       } catch (err) {
         console.error('Failed to check favorite status', err);
       }
     };
 
-    if (isAuthenticated && selectedProfile && slug) {
+    if (isAuthenticated && selectedProfile && slug && movie?.provider) {
       checkFavoriteStatus();
     }
-  }, [isAuthenticated, selectedProfile, slug]);
+  }, [isAuthenticated, selectedProfile, slug, movie?.provider]);
 
   const handleSaveMovie = async () => {
     if (!isAuthenticated || !selectedProfile) {
@@ -124,7 +122,7 @@ export default function WatchPage() {
         setIsSaved(false);
         setFavoriteId(null);
       } else {
-        const res = await movieApi.addFavorite(slug);
+        const res = await movieApi.addFavorite(slug, movie?.provider);
         setIsSaved(true);
         if (res.data.data?.id) setFavoriteId(res.data.data.id);
       }
@@ -136,43 +134,73 @@ export default function WatchPage() {
   };
 
   useEffect(() => {
+    const loaded = loadedSourceRef.current;
+    if (
+      loaded.slug === slug &&
+      loaded.provider &&
+      (!requestedSource || loaded.provider === requestedSource)
+    ) {
+      return;
+    }
+
+    let cancelled = false;
     setTimeout(() => setLoading(true), 0);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    getMovieDetail(slug)
+    const detailPromise = requestedSource
+      ? movieService.getMovieDetailBySource(slug, requestedSource)
+      : movieService.getMovieDetail(slug);
+    detailPromise
       .then(res => {
-        const item = res?.movie || res?.data?.item || res?.item;
+        if (cancelled) return;
+        const item = res?.movie ? { ...res.movie, episodes: res.episodes } : (res?.data?.item || res?.item || res);
         if (!item) return;
+        loadedSourceRef.current = {
+          slug,
+          provider: item.provider || requestedSource || null,
+        };
         setMovie(item);
-
-        const cat = item.category?.[0]?.slug;
-        if (cat) {
-          getByCategory(cat, { page: 1, limit: 14 })
-            .then(r2 => setCatRelated(parseItems(r2).filter(m => m.slug !== slug)))
-            .catch(() => { });
-        }
-
-        const country = item.country?.[0]?.slug;
-        if (country) {
-          getByCountry(country, { page: 1, limit: 14 })
-            .then(rC => setCountryRelated(parseItems(rC).filter(m => m.slug !== slug)))
-            .catch(() => { });
-        }
-
-        const tmdbId = item.tmdb?.id;
-        if (tmdbId) {
-          searchMovies(tmdbId, 1, 24, { sort_field: 'name', sort_type: 'asc' }).then(rF => {
-            const items = parseItems(rF).filter(m =>
-              m.slug !== slug && String(m.tmdb?.id) === String(tmdbId)
-            );
-            if (items.length > 0) setFranchise(items);
-          }).catch(() => { });
-        }
-
-        loadRelatedByKeywords(slug, slug);
       })
       .catch(() => { })
-      .finally(() => setLoading(false));
-  }, [slug, loadRelatedByKeywords]);
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, requestedSource]);
+
+  useEffect(() => {
+    if (!movie) return;
+    let cancelled = false;
+
+    const cat = movie.category?.[0]?.slug;
+    if (cat) {
+      movieService.getByCategory(cat, { page: 1, limit: 14 })
+        .then(r2 => { if (!cancelled) setCatRelated(parseItems(r2).filter(m => m.slug !== slug)); })
+        .catch(() => { });
+    }
+
+    const country = movie.country?.[0]?.slug;
+    if (country) {
+      movieService.getByCountry(country, { page: 1, limit: 14 })
+        .then(rC => { if (!cancelled) setCountryRelated(parseItems(rC).filter(m => m.slug !== slug)); })
+        .catch(() => { });
+    }
+
+    movieService.getFranchiseMovies(movie, slug)
+      .then(rF => {
+        if (cancelled) return;
+        const items = parseItems(rF);
+        if (items.length > 0) setFranchise(items);
+      })
+      .catch(() => { });
+
+    movieService.getRelatedMoviesByKeywords(slug, slug)
+      .then(items => { if (!cancelled) setKwRelated(items); })
+      .catch(() => { });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [movie, slug]);
 
   useEffect(() => {
     setTimeout(() => setSelServer(serverIdx), 0);
@@ -199,6 +227,8 @@ export default function WatchPage() {
     const next = new URLSearchParams();
     next.set('ep', ep.slug);
     next.set('server', si);
+    const activeSource = requestedSource || movie?.provider;
+    if (activeSource) next.set('source', activeSource);
     setSP(next);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -229,7 +259,7 @@ export default function WatchPage() {
   const handlePlayClick = () => {
     startVideo();
     if (isAuthenticated && selectedProfile && slug && currentEp) {
-      movieApi.saveHistory(slug, currentEp.name, currentEp.slug, selServer, 0).catch(e => console.error('Failed to save history', e));
+      movieApi.saveHistory(slug, currentEp.name, currentEp.slug, selServer, 0, movie?.provider).catch(e => console.error('Failed to save history', e));
     }
   };
 
@@ -240,15 +270,12 @@ export default function WatchPage() {
     </div>
   );
 
-  if (!movie) return (
-    <div className="watch-page watch-page--error">
-      <Header />
-      <div className="wp-error-body">
-        <p>{t.watch?.movieNotFound || 'Không tìm thấy phim.'}</p>
-        <Link to={getPath('home')} className="wp-btn">{t.watch?.backHome || 'Về trang chủ'}</Link>
-      </div>
-    </div>
+  const hasWatch = movie?.episodes?.some(server =>
+    server.server_data?.some(ep => ep.link_embed || ep.link_m3u8)
   );
+
+  if (!movie || !hasWatch) return <NotFoundPage />;
+
 
   const thumbSrc = imgUrl(movie.thumb_url || movie.poster_url);
 
@@ -354,19 +381,19 @@ export default function WatchPage() {
 
       {kwRelated.length > 0 && (
         <div className="wp-related">
-          <MovieRow title={t.movieDetail.relatedMovies} items={kwRelated} seeAllLink={movie.category?.[0] ? `/category/${movie.category[0].slug}` : '/home'} />
+          <MovieRow title={t.movieDetail.relatedMovies} items={kwRelated} />
         </div>
       )}
 
       {catRelated.length > 0 && (
         <div className="wp-related">
-          <MovieRow title={`${t.movieDetail.sameCategory} · ${movie.category?.[0]?.name || ''}`} items={catRelated} seeAllLink={movie.category?.[0] ? `/category/${movie.category[0].slug}` : '/home'} />
+          <MovieRow title={`${t.movieDetail.sameCategory} · ${movie.category?.[0]?.name || ''}`} items={catRelated} seeAllLink={movie.category?.[0] ? `${getPath('category')}/${movie.category[0].slug}` : getPath('home')} />
         </div>
       )}
 
       {countryRelated.length > 0 && (
         <div className="wp-related">
-          <MovieRow title={`${t.movieDetail.sameCountry} · ${movie.country?.[0]?.name || ''}`} items={countryRelated} seeAllLink={movie.country?.[0] ? `/country/${movie.country[0].slug}` : '/home'} />
+          <MovieRow title={`${t.movieDetail.sameCountry} · ${movie.country?.[0]?.name || ''}`} items={countryRelated} seeAllLink={movie.country?.[0] ? `${getPath('country')}/${movie.country[0].slug}` : getPath('home')} />
         </div>
       )}
     </div>

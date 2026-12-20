@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { movieApi } from "@/services/movieApi";
-import { imgUrl, getMovieDetail } from "@/services/ophimApi";
+import movieService, { imgUrl, getEffectiveServer } from "@/services/movieService";
 import Pagination from "@/components/Pagination/Pagination";
 import ConfirmModal from "@/components/ConfirmModal/ConfirmModal";
 import ImageWithFallback from "@/components/ImageWithFallback/ImageWithFallback";
@@ -36,11 +36,38 @@ const SavedIcon = () => (
 // Detect page size based on window width
 const getPageSize = () => (window.innerWidth <= 768 ? 16 : 24);
 
+const formatSlugToTitle = (slug = "") =>
+  String(slug)
+    .replace(/-/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+
+const SOURCE_LABELS = {
+  kkphim: "KKPhim",
+  ophim: "OPhim",
+};
+
+const FilmFallbackIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" width="38" height="38">
+    <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18" />
+    <line x1="7" y1="2" x2="7" y2="22" />
+    <line x1="17" y1="2" x2="17" y2="22" />
+    <line x1="2" y1="12" x2="22" y2="12" />
+  </svg>
+);
+
+const SearchIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" width="24" height="24">
+    <circle cx="11" cy="11" r="8" />
+    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+  </svg>
+);
+
 export default function MyListHistoryPage() {
   const [history, setHistory] = useState([]);
   const [saved, setSaved] = useState([]);
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get("tab") || "history";
+  const [sourceFilter, setSourceFilter] = useState("current");
   const [loading, setLoading] = useState(false);
   const [historyPage, setHistoryPage] = useState(1);
   const [savedPage, setSavedPage] = useState(1);
@@ -51,6 +78,10 @@ export default function MyListHistoryPage() {
   const { isAuthenticated, selectedProfile, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const t = getT();
+
+  const activeSource = getEffectiveServer();
+  const otherSource = activeSource === "kkphim" ? "ophim" : "kkphim";
+  const targetSource = sourceFilter === "current" ? activeSource : otherSource;
 
   useEffect(() => {
     const title = activeTab === 'history' ? t.myList.history : t.myList.saved;
@@ -80,43 +111,82 @@ export default function MyListHistoryPage() {
     setSearchParams({ tab });
   };
 
+  const historyReqIdRef = useRef(0);
+  const savedReqIdRef = useRef(0);
+
   const fetchHistory = React.useCallback(async (page = 1) => {
+    const reqId = ++historyReqIdRef.current;
     setLoading(true);
     try {
-      const res = await movieApi.getHistory(page, pageSize);
+      const res = await movieApi.getHistory(page, pageSize, targetSource);
+      if (reqId !== historyReqIdRef.current) return;
       if (res.data.success) {
         setHistory(res.data.data);
         setHistoryTotal(res.data.pagination?.total || 0);
         setHistoryPage(page);
       }
     } catch (err) {
+      if (reqId !== historyReqIdRef.current) return;
       console.error(err);
     } finally {
-      setLoading(false);
+      if (reqId === historyReqIdRef.current) {
+        setLoading(false);
+      }
     }
-  }, [pageSize]);
+  }, [pageSize, targetSource]);
 
   const fetchSaved = React.useCallback(async (page = 1) => {
+    const reqId = ++savedReqIdRef.current;
     setLoading(true);
     try {
-      const res = await movieApi.getFavorites(page, pageSize);
+      const res = await movieApi.getFavorites(page, pageSize, targetSource);
+      if (reqId !== savedReqIdRef.current) return;
       if (res.data.success) {
         setSaved(res.data.data);
         setSavedTotal(res.data.pagination?.total || 0);
         setSavedPage(page);
       }
     } catch (err) {
+      if (reqId !== savedReqIdRef.current) return;
       console.error(err);
     } finally {
-      setLoading(false);
+      if (reqId === savedReqIdRef.current) {
+        setLoading(false);
+      }
     }
-  }, [pageSize]);
+  }, [pageSize, targetSource]);
 
   useEffect(() => {
     if (authLoading || !selectedProfile) return;
+    historyReqIdRef.current += 1;
+    savedReqIdRef.current += 1;
+    fetchedSlugs.current.clear();
+    setHistory([]);
+    setSaved([]);
+    setMovieDetails({});
+    setFailedSlugs({});
     if (activeTab === "history") fetchHistory(1);
     else fetchSaved(1);
-  }, [activeTab, selectedProfile, authLoading, pageSize, fetchHistory, fetchSaved]);
+
+    const handleServerChanged = () => {
+      historyReqIdRef.current += 1;
+      savedReqIdRef.current += 1;
+      fetchedSlugs.current.clear();
+      setHistory([]);
+      setSaved([]);
+      setMovieDetails({});
+      setFailedSlugs({});
+      if (activeTab === "history") fetchHistory(1);
+      else fetchSaved(1);
+    };
+
+    window.addEventListener("gp_server_changed", handleServerChanged);
+    return () => {
+      historyReqIdRef.current += 1;
+      savedReqIdRef.current += 1;
+      window.removeEventListener("gp_server_changed", handleServerChanged);
+    };
+  }, [activeTab, sourceFilter, selectedProfile, authLoading, pageSize, fetchHistory, fetchSaved]);
 
   // Scroll to top whenever page number changes
   useEffect(() => {
@@ -134,7 +204,7 @@ export default function MyListHistoryPage() {
 
   const executeClearAllHistory = async () => {
     try {
-      await movieApi.clearAllHistory();
+      await movieApi.clearAllHistory(targetSource);
       setHistory([]);
       setHistoryTotal(0);
       setConfirmType(null);
@@ -189,28 +259,49 @@ export default function MyListHistoryPage() {
   const currentTotal = activeTab === "history" ? historyTotal : savedTotal;
 
   const [movieDetails, setMovieDetails] = useState({});
+  const [failedSlugs, setFailedSlugs] = useState({});
   const fetchedSlugs = useRef(new Set());
+
+  const getItemKey = (item) => `${item?.source || targetSource}:${item?.slug || ""}`;
 
   // Fetch movie details to get total episodes
   useEffect(() => {
     if (!currentItems || currentItems.length === 0) return;
-    
+    let cancelled = false;
+    const pendingKeys = new Set();
+    const slugsSet = fetchedSlugs.current;
+
     currentItems.forEach(item => {
-      if (item.slug && !fetchedSlugs.current.has(item.slug)) {
-        fetchedSlugs.current.add(item.slug);
-        getMovieDetail(item.slug).then(res => {
-          if (res?.data?.item) {
-            setMovieDetails(prev => ({ ...prev, [item.slug]: res.data.item }));
+      const cacheKey = getItemKey(item);
+      if (item.slug && !slugsSet.has(cacheKey)) {
+        slugsSet.add(cacheKey);
+        pendingKeys.add(cacheKey);
+        movieService.getMovieDetailBySource(item.slug, item.source).then(res => {
+          pendingKeys.delete(cacheKey);
+          if (cancelled) return;
+          const detail = res?.movie ? { ...res.movie, episodes: res.episodes } : (res?.data?.item || res);
+          if (detail) {
+            setMovieDetails(prev => ({ ...prev, [cacheKey]: detail }));
+          } else {
+            setFailedSlugs(prev => ({ ...prev, [cacheKey]: true }));
           }
         }).catch(err => {
+          pendingKeys.delete(cacheKey);
+          if (cancelled) return;
           console.error("Failed to fetch detail for", item.slug, err);
+          setFailedSlugs(prev => ({ ...prev, [cacheKey]: true }));
         });
       }
     });
-  }, [currentItems]);
+
+    return () => {
+      cancelled = true;
+      pendingKeys.forEach(k => slugsSet.delete(k));
+    };
+  }, [currentItems, targetSource]);
 
   const getEpisodeDisplay = (item) => {
-    const detail = movieDetails[item.slug];
+    const detail = movieDetails[getItemKey(item)];
     
     if (activeTab === "history") {
        if (!detail || !detail.episodes || detail.episodes.length === 0) {
@@ -240,7 +331,7 @@ export default function MyListHistoryPage() {
 
   const getProgress = (item) => {
     if (activeTab !== "history" || !item.episode) return 0;
-    const detail = movieDetails[item.slug];
+    const detail = movieDetails[getItemKey(item)];
     if (!detail || !detail.episodes || detail.episodes.length === 0) {
         return 40; // Default fallback if not loaded
     }
@@ -280,6 +371,25 @@ export default function MyListHistoryPage() {
         </div>
 
         <div className="mylist-controls">
+          <div className="mylist-source-tabs" role="group" aria-label="Movie source">
+            <button
+              type="button"
+              className={`mylist-source-tab ${sourceFilter === "current" ? "active" : ""}`}
+              onClick={() => setSourceFilter("current")}
+            >
+              <span>{SOURCE_LABELS[activeSource] || activeSource}</span>
+              <span className="mylist-source-tab__tag">{t.myList.currentSource || "Hiện tại"}</span>
+            </button>
+            <button
+              type="button"
+              className={`mylist-source-tab ${sourceFilter === "other" ? "active" : ""}`}
+              onClick={() => setSourceFilter("other")}
+            >
+              <span>{SOURCE_LABELS[otherSource] || otherSource}</span>
+              <span className="mylist-source-tab__tag">{t.myList.otherSource || "Nguồn khác"}</span>
+            </button>
+          </div>
+
           <div className="mylist-tabs">
             <button
               className={`mylist-tab ${activeTab === "history" ? "active" : ""}`}
@@ -339,11 +449,26 @@ export default function MyListHistoryPage() {
         ) : (
           <>
             <div className="mylist-grid">
-              {currentItems.map((item) => (
+              {currentItems.map((item) => {
+                const itemKey = getItemKey(item);
+                const detail = movieDetails[itemKey];
+                const isUnavailable = Boolean(failedSlugs[itemKey]) && !detail;
+                const isOtherSource = sourceFilter === "other";
+                const displayName = detail?.name || item.name || formatSlugToTitle(item.slug);
+                const searchKeyword = detail?.name || item.name || item.slug.replace(/-/g, " ");
+                const searchHref = `${getPath("search")}?keyword=${encodeURIComponent(searchKeyword)}`;
+                const rawSrc = detail?.thumb_url || detail?.poster_url || item.thumb_url || item.poster_url;
+                const resolvedImg = rawSrc ? imgUrl(rawSrc) : "";
+
+                return (
                 <div key={item.historyId || item.favoriteId || item.id} className="mylist-card">
                   <div
                     className="mylist-card__poster"
                     onClick={() => {
+                      if (isOtherSource) {
+                        navigate(searchHref);
+                        return;
+                      }
                       if (window.innerWidth <= 768) {
                         const path =
                           activeTab === "history"
@@ -353,28 +478,33 @@ export default function MyListHistoryPage() {
                       }
                     }}
                   >
-                    {(() => {
-                      const rawSrc =
-                        movieDetails[item.slug]?.thumb_url ||
-                        movieDetails[item.slug]?.poster_url ||
-                        item.thumb_url ||
-                        item.poster_url;
-                      return rawSrc ? (
-                        <ImageWithFallback
-                          src={imgUrl(rawSrc)}
-                          alt={movieDetails[item.slug]?.name || item.name}
-                          wrapperClassName="mylist-card__img-wrap"
-                          className="mylist-card__img"
-                        />
-                      ) : (
-                        <div className="mylist-card__img-wrap skeleton" />
-                      );
-                    })()}
+                    {resolvedImg ? (
+                      <ImageWithFallback
+                        src={resolvedImg}
+                        alt={displayName}
+                        wrapperClassName="mylist-card__img-wrap"
+                        className="mylist-card__img"
+                      />
+                    ) : isUnavailable ? (
+                      <div className="mylist-card__fallback-poster">
+                        <FilmFallbackIcon />
+                        <span>{t.myList.sourceUnavailable || "Nguồn cũ không khả dụng"}</span>
+                      </div>
+                    ) : (
+                      <div className="mylist-card__img-wrap skeleton" />
+                    )}
+
+                    {/* Source badge when viewing other/unavailable source */}
+                    {isOtherSource && item.source && (
+                      <span className="mylist-card__source-badge">
+                        {SOURCE_LABELS[item.source] || item.source}
+                      </span>
+                    )}
 
                     {/* Quality/HD badge – top left corner */}
-                    {(movieDetails[item.slug]?.quality || item.quality) && (
+                    {(detail?.quality || item.quality) && (
                       <span className="mylist-card__quality-badge">
-                        {movieDetails[item.slug]?.quality || item.quality}
+                        {detail?.quality || item.quality}
                       </span>
                     )}
 
@@ -409,33 +539,36 @@ export default function MyListHistoryPage() {
 
                       <Link
                         to={
-                          activeTab === "history"
-                            ? `${getPath("watch")}/${item.slug}?ep=${item.episode?.slug || 1}&server=${item.episode?.server ?? 0}`
-                            : `${getPath("movie")}/${item.slug}`
+                          isOtherSource
+                            ? searchHref
+                            : activeTab === "history"
+                              ? `${getPath("watch")}/${item.slug}?ep=${item.episode?.slug || 1}&server=${item.episode?.server ?? 0}`
+                              : `${getPath("movie")}/${item.slug}`
                         }
                         className="mylist-card__play"
+                        title={isOtherSource ? (t.myList.findOnCurrentServer || "Tìm trên nguồn hiện tại") : undefined}
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <PlayIcon />
+                        {isOtherSource ? <SearchIcon /> : <PlayIcon />}
                       </Link>
                     </div>
 
                     {/* Always-visible bottom info */}
                     <div className="mylist-card__info">
                       {/* Lang badge in info row */}
-                      {(movieDetails[item.slug]?.lang || item.lang) && (
+                      {(detail?.lang || item.lang) && (
                         <div className="mylist-card__badges">
                           <span className="mylist-badge mylist-badge--lang">
-                            {movieDetails[item.slug]?.lang || item.lang}
+                            {detail?.lang || item.lang}
                           </span>
                         </div>
                       )}
                       <Link
-                        to={`${getPath("movie")}/${item.slug}`}
+                        to={isOtherSource ? searchHref : `${getPath("movie")}/${item.slug}`}
                         className="mylist-card__title"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        {movieDetails[item.slug]?.name || item.name}
+                        {displayName}
                       </Link>
                       {activeTab === "history" && item.episode && (
                         <div className="mylist-card__meta">
@@ -464,7 +597,8 @@ export default function MyListHistoryPage() {
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
 
             <Pagination

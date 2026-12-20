@@ -3,10 +3,14 @@
    ============================================ */
 
 .movie-row {
+  position: relative;
+  z-index: 5;
   padding: 8px 40px 32px;
 }
 
 .movie-row__header {
+  position: relative;
+  z-index: 6;
   display: flex;
   align-items: center;
   gap: 14px;

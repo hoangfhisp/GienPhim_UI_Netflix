@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { getMovieDetail, imgUrl } from "@/services/ophimApi";
+import movieService, { imgUrl } from "@/services/movieService";
 import ImageWithFallback from "@/components/ImageWithFallback/ImageWithFallback";
 import "./FranchiseSection.css";
-import { useLang } from "@/utils/lang";
+import { getPath, useLang } from "@/utils/lang";
 
 export default function FranchiseSection({ franchise }) {
   const navigate = useNavigate();
@@ -36,10 +36,10 @@ export default function FranchiseSection({ franchise }) {
       setBgVisible(true);
     }, 250);
 
-    getMovieDetail(activeMovie.slug)
+    movieService.getMovieDetail(activeMovie.slug)
       .then((r) => {
         if (abortController.signal.aborted) return;
-        const details = r?.data?.item || activeMovie;
+        const details = r?.movie ? { ...r.movie, episodes: r.episodes } : (r?.data?.item || activeMovie);
         setActiveDetails(details);
         setContentKey(k => k + 1); // trigger re-animation
       })
@@ -109,7 +109,7 @@ export default function FranchiseSection({ franchise }) {
                 className="franchise-section__play"
                 onClick={() => {
                   window.scrollTo({ top: 0, behavior: "smooth" });
-                  navigate(`/movie/${movie.slug}`);
+                  navigate(`${getPath('movie')}/${movie.slug}`);
                 }}
                 title={t.movieDetail.watchMovie}
               >
@@ -128,17 +128,31 @@ export default function FranchiseSection({ franchise }) {
                   return (
                     <div
                       key={m._id}
+                      role="button"
+                      tabIndex={0}
                       className={`fs-card ${isActive ? "active" : ""}`}
-                      onMouseEnter={() => !isActive && setActiveMovie(m)}
+                      onMouseEnter={() => {
+                        if (window.matchMedia("(hover: hover)").matches && !isActive) {
+                          setActiveMovie(m);
+                        }
+                      }}
                       onClick={() => {
-                        const isMobile = window.innerWidth <= 1024;
                         if (isActive) {
-                          if (!isMobile) {
-                            window.scrollTo({ top: 0, behavior: "smooth" });
-                            navigate(`/movie/${m.slug}`);
-                          }
+                          window.scrollTo({ top: 0, behavior: "smooth" });
+                          navigate(`${getPath('movie')}/${m.slug}`);
                         } else {
                           setActiveMovie(m);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          if (isActive) {
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                            navigate(`${getPath('movie')}/${m.slug}`);
+                          } else {
+                            setActiveMovie(m);
+                          }
                         }
                       }}
                     >

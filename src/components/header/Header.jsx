@@ -6,7 +6,7 @@ import {
   searchMovies,
   imgUrl,
   parseItems,
-} from "@/services/ophimApi";
+} from "@/services/movieService";
 import { useAuth } from "@/contexts/AuthContext";
 import { getPath, useLang } from "@/utils/lang";
 import SettingsModal from "@/components/SettingsModal/SettingsModal";
@@ -23,6 +23,13 @@ const SearchIcon = () => (
 const ChevronIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" width="16" height="16">
     <polyline points="6 9 12 15 18 9" />
+  </svg>
+);
+
+const GearIcon = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
   </svg>
 );
 
@@ -348,9 +355,19 @@ export default function Header() {
                 )}
               </div>
             ) : (
-              <Link to={getPath('login')} className="header__login-btn header__login-btn--desktop">
-                {t.header.signIn}
-              </Link>
+              <div className="header__guest-group">
+                <Link to={getPath('login')} className="header__login-btn header__login-btn--desktop">
+                  {t.header.signIn}
+                </Link>
+                <button
+                  className="header__settings-btn header__settings-btn--desktop"
+                  onClick={() => setSettingsOpen(true)}
+                  title={t.header.settings || 'Cài đặt'}
+                  aria-label={t.header.settings || 'Cài đặt'}
+                >
+                  <GearIcon />
+                </button>
+              </div>
             )}
 
             <button
@@ -418,9 +435,18 @@ export default function Header() {
             )}
           </div>
         ) : (
-          <Link to={getPath('login')} className="drawer__login-btn" onClick={() => setMobileOpen(false)}>
-            {t.header.signIn}
-          </Link>
+          <div className="drawer__guest-group">
+            <Link to={getPath('login')} className="drawer__login-btn" onClick={() => setMobileOpen(false)}>
+              {t.header.signIn}
+            </Link>
+            <button
+              className="drawer__settings-btn"
+              onClick={() => { setMobileOpen(false); setSettingsOpen(true); }}
+            >
+              <GearIcon />
+              <span>{t.header.settings || 'Cài đặt'}</span>
+            </button>
+          </div>
         )}
 
         <div className="drawer__divider" />

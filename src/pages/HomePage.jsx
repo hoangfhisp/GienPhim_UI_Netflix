@@ -4,13 +4,8 @@ import MovieRow from "@/components/MovieRow/MovieRow";
 import CategoryCards from "@/components/CategoryCards/CategoryCards";
 import SpotlightSection from "@/components/SpotlightSection/SpotlightSection";
 import SideLabelRow from "@/components/SideLabelRow/SideLabelRow";
-import {
-  getHome,
-  getMovieList,
-  getByCountry,
-  parseItems,
-} from "@/services/ophimApi";
-import { useLang } from "@/utils/lang";
+import movieService, { parseItems } from "@/services/movieService";
+import { useLang, getPath } from "@/utils/lang";
 import { useIsMobile } from "@/hooks/useIsMobile";
 
 export default function HomePage() {
@@ -53,80 +48,80 @@ export default function HomePage() {
     document.title = `${t.header?.home || 'Trang Chủ'} - GienPhim`;
 
     /* Hero */
-    getHome()
+    movieService.getHome()
       .then((r) => setHeroMovies(parseItems(r).filter((m) => m.thumb_url)))
       .catch(() => {})
       .finally(() => done("hero"));
 
     /* Phim mới cập nhật */
-    getMovieList("phim-moi", { page: 1 })
+    movieService.getNewMovies({ page: 1 })
       .then((r) => setNewMovies(parseItems(r)))
       .catch(() => {})
       .finally(() => done("new"));
 
     /* Phim bộ */
-    getMovieList("phim-bo", { page: 1 })
+    movieService.getSeriesMovies({ page: 1 })
       .then((r) => setSeriesMovies(parseItems(r)))
       .catch(() => {})
       .finally(() => done("series"));
 
     /* Phim lẻ */
-    getMovieList("phim-le", { page: 1 })
+    movieService.getSingleMovies({ page: 1 })
       .then((r) => setSingleMovies(parseItems(r)))
       .catch(() => {})
       .finally(() => done("single"));
 
     /* Phim chiếu rạp */
     const theaterLimit = isMobile ? 8 : 24;
-    getMovieList("phim-chieu-rap", { page: 1, limit: theaterLimit })
+    movieService.getTheaterMovies({ page: 1, limit: theaterLimit })
       .then((r) => setTheaterMovies(parseItems(r)))
       .catch(() => {})
       .finally(() => done("theater"));
 
     /* Sắp chiếu */
-    getMovieList("phim-sap-chieu", { page: 1 })
+    movieService.getUpcomingMovies({ page: 1 })
       .then((r) => setUpcomingMovies(parseItems(r)))
       .catch(() => {})
       .finally(() => done("upcoming"));
 
     /* Lồng tiếng */
-    getMovieList("phim-long-tieng", { page: 1 })
+    movieService.getDubbedMovies({ page: 1 })
       .then((r) => setDubbedMovies(parseItems(r)))
       .catch(() => {})
       .finally(() => done("dubbed"));
 
     /* Vietsub */
-    getMovieList("phim-vietsub", { page: 1 })
+    movieService.getVietsubMovies({ page: 1 })
       .then((r) => setVietsubMovies(parseItems(r)))
       .catch(() => {})
       .finally(() => done("vietsub"));
 
     /* Hàn Quốc */
-    getByCountry("han-quoc", { page: 1 })
+    movieService.getKoreanMovies({ page: 1 })
       .then((r) => setKoreanMovies(parseItems(r)))
       .catch(() => {})
       .finally(() => done("korean"));
 
     /* Trung Quốc */
-    getByCountry("trung-quoc", { page: 1 })
+    movieService.getChineseMovies({ page: 1 })
       .then((r) => setChineseMovies(parseItems(r)))
       .catch(() => {})
       .finally(() => done("chinese"));
 
     /* Âu Mỹ */
-    getByCountry("au-my", { page: 1 })
+    movieService.getWesternMovies({ page: 1 })
       .then((r) => setWesternMovies(parseItems(r)))
       .catch(() => {})
       .finally(() => done("western"));
 
     /* Nhật Bản */
-    getByCountry("nhat-ban", { page: 1 })
+    movieService.getJapanMovies({ page: 1 })
       .then((r) => setJapanMovies(parseItems(r)))
       .catch(() => {})
       .finally(() => done("japan"));
 
     /* Việt Nam */
-    getByCountry("viet-nam", { page: 1 })
+    movieService.getVietnamMovies({ page: 1 })
       .then((r) => setVietnamMovies(parseItems(r)))
       .catch(() => {})
       .finally(() => done("vietnam"));
@@ -145,7 +140,7 @@ export default function HomePage() {
         title={t.sections.newInTheaters}
         items={theaterMovies}
         loading={loading.theater}
-        seeAllLink="/list/phim-chieu-rap"
+        seeAllLink={`${getPath('list')}/phim-chieu-rap`}
       />
 
       {/* Phim Sắp Chiếu */}
@@ -153,7 +148,7 @@ export default function HomePage() {
         title={t.sections.upcomingMovies}
         items={upcomingMovies}
         loading={loading.upcoming}
-        seeAllLink="/list/phim-sap-chieu"
+        seeAllLink={`${getPath('list')}/phim-sap-chieu`}
       />
 
       {/* 4. TOP PHIM BỘ */}
@@ -161,7 +156,7 @@ export default function HomePage() {
         title={t.sections.topSeries}
         items={seriesMovies}
         loading={loading.series}
-        seeAllLink="/list/phim-bo"
+        seeAllLink={`${getPath('list')}/phim-bo`}
         ranked
       />
 
@@ -170,7 +165,7 @@ export default function HomePage() {
         title={t.sections.topMovies}
         items={singleMovies}
         loading={loading.single}
-        seeAllLink="/list/phim-le"
+        seeAllLink={`${getPath('list')}/phim-le`}
         ranked
       />
 
@@ -179,7 +174,7 @@ export default function HomePage() {
         title={t.sections.vietsubCollection}
         items={vietsubMovies}
         loading={loading.vietsub}
-        seeAllLink="/list/phim-vietsub"
+        seeAllLink={`${getPath('list')}/phim-vietsub`}
       />
 
       {/* Phim Lồng Tiếng */}
@@ -187,7 +182,7 @@ export default function HomePage() {
         title={t.sections.dubbedMovies}
         items={dubbedMovies}
         loading={loading.dubbed}
-        seeAllLink="/list/phim-long-tieng"
+        seeAllLink={`${getPath('list')}/phim-long-tieng`}
       />
 
       {/* 6. ĐIỆN ẢNH HÀN QUỐC */}
@@ -195,7 +190,7 @@ export default function HomePage() {
         title={t.sections.koreanCinema}
         items={koreanMovies}
         loading={loading.korean}
-        seeAllLink="/country/han-quoc"
+        seeAllLink={`${getPath('country')}/han-quoc`}
       />
 
       {/* 7. ĐIỆN ẢNH TRUNG QUỐC */}
@@ -203,7 +198,7 @@ export default function HomePage() {
         title={t.sections.chineseCinema}
         items={chineseMovies}
         loading={loading.chinese}
-        seeAllLink="/country/trung-quoc"
+        seeAllLink={`${getPath('country')}/trung-quoc`}
       />
 
       {/* 8. ĐIỆN ẢNH ÂU MỸ */}
@@ -211,7 +206,7 @@ export default function HomePage() {
         title={t.sections.westernCinema}
         items={westernMovies}
         loading={loading.western}
-        seeAllLink="/country/au-my"
+        seeAllLink={`${getPath('country')}/au-my`}
       />
 
       {/* 9. PHIM VIỆT NAM */}
@@ -219,7 +214,7 @@ export default function HomePage() {
         title={t.sections.vietnameseMovies}
         items={vietnamMovies}
         loading={loading.vietnam}
-        seeAllLink="/country/vietnam"
+        seeAllLink={getPath('countryVietnam')}
       />
 
       {/* 10. ĐIỆN ẢNH NHẬT BẢN */}
@@ -227,7 +222,7 @@ export default function HomePage() {
         title={t.sections.japaneseCinema}
         items={japanMovies}
         loading={loading.japan}
-        seeAllLink="/country/nhat-ban"
+        seeAllLink={`${getPath('country')}/nhat-ban`}
       />
 
       {/* 11. PHIM MỚI CẬP NHẬT */}
@@ -235,7 +230,7 @@ export default function HomePage() {
         title={t.sections.recentlyUpdated}
         items={newMovies}
         loading={loading.new}
-        seeAllLink="/list/phim-moi"
+        seeAllLink={`${getPath('list')}/phim-moi`}
       />
 
       <div style={{ height: 48 }} />

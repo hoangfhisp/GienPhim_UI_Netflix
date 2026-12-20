@@ -6,6 +6,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { LANGUAGES, getLanguage } from '@/constants/languages';
 import { useAuth } from '@/contexts/AuthContext';
 import { profileApi } from '@/services/profileApi';
+import { getActiveServer, setActiveServer } from '@/services/movieService';
 import './SettingsModal.css';
 
 /* ─── Icons ─── */
@@ -45,16 +46,35 @@ export default function SettingsModal({ open, onClose, lang }) {
     { value: 'auto',  label: s.auto, note: s.autoNote },
   ];
 
+  const SERVER_MODES = [
+    { value: 'auto',  label: s.serverAuto  || 'Tự động (Khuyên dùng)', note: s.serverAutoNote },
+    { value: 'ophim', label: s.serverOphim || 'Server OPhim (Mặc định)', note: s.serverOphimNote },
+    { value: 'kkphim', label: s.serverKkphim || 'Server KKPhim (Dự phòng)', note: s.serverKkphimNote },
+  ];
+
   const [page, setPage]             = useState('main');
   const [direction, setDir]         = useState('forward');
   const [animKey, setAnimKey]       = useState(0);
   const [langBounce, setLangBounce] = useState(null);
   const [overlayOut, setOOut]       = useState(false);
+  const [serverMode, setServerMode] = useState(() => getActiveServer());
   const { user, selectedProfile, selectProfile } = useAuth();
   const [savingNotif, setSavingNotif] = useState(false);
 
   const navigate = useNavigate();
   const location = useLocation();
+
+  const handleServerChange = (mode) => {
+    if (mode === serverMode) return;
+    setActiveServer(mode);
+    setServerMode(mode);
+
+    // Tối ưu UX: Tự động đóng modal và reload trang để áp dụng nguồn phim mới ngay lập tức
+    handleClose();
+    setTimeout(() => {
+      window.location.reload();
+    }, 200);
+  };
 
   /* Đóng với animation */
   const handleClose = () => {
@@ -153,6 +173,7 @@ export default function SettingsModal({ open, onClose, lang }) {
             {page === 'main'     && s.title}
             {page === 'display'  && s.display}
             {page === 'language' && s.language}
+            {page === 'server'   && (s.server || 'Nguồn phim')}
             {page === 'notifications' && s.notifications}
           </span>
 
@@ -168,6 +189,18 @@ export default function SettingsModal({ open, onClose, lang }) {
           {page === 'main' && (
             <div key={`main-${animKey}`} className={pageClass}>
               <div className="sm-page-scroll">
+                <button className="sm-row" onClick={() => goTo('server')}>
+                  <div className="sm-row__info">
+                    <span className="sm-row__label">{s.server || 'Nguồn phim'}</span>
+                    <span className="sm-row__sub">
+                      {SERVER_MODES.find(m => m.value === serverMode)?.label}
+                    </span>
+                  </div>
+                  <span className="sm-row__chevron"><ChevronRight /></span>
+                </button>
+
+                <div className="sm-divider" />
+
                 <button className="sm-row" onClick={() => goTo('display')}>
                   <div className="sm-row__info">
                     <span className="sm-row__label">{s.display}</span>
@@ -264,6 +297,36 @@ export default function SettingsModal({ open, onClose, lang }) {
                     <span className={`sm-lang-row__check${lang === l.code ? ' show' : ''}`}>
                       <CheckIcon />
                     </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* SERVER */}
+          {page === 'server' && (
+            <div key={`server-${animKey}`} className={pageClass}>
+              <div className="sm-page-header">
+                <div className="sm-section-title">{s.selectServer || 'Chọn nguồn phim'}</div>
+                <div className="sm-section-desc">{s.selectServerDesc || 'Chọn máy chủ dữ liệu phim ưu tiên của bạn.'}</div>
+              </div>
+
+              <div className="sm-page-scroll">
+                {SERVER_MODES.map((mode) => (
+                  <button
+                    key={mode.value}
+                    className={`sm-radio-row${serverMode === mode.value ? ' selected' : ''}`}
+                    onClick={() => handleServerChange(mode.value)}
+                  >
+                    <div className="sm-radio-row__info">
+                      <span className="sm-radio-row__label">{mode.label}</span>
+                      {mode.note && (
+                        <span className="sm-radio-row__note">{mode.note}</span>
+                      )}
+                    </div>
+                    <div className={`sm-radio${serverMode === mode.value ? ' sm-radio--on' : ''}`}>
+                      <div className="sm-radio__dot" />
+                    </div>
                   </button>
                 ))}
               </div>
