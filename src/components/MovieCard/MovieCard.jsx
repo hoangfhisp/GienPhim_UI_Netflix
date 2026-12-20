@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { imgUrl } from '@/services/ophimApi';
+import { imgUrl } from '@/services/movieService';
 import './MovieCard.css';
 import { getPath } from '@/utils/lang';
 
-const FALLBACK = 'https://via.placeholder.com/160x240/1f1f1f/444?text=No+Image';
+const FALLBACK = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="160" height="240" viewBox="0 0 160 240"><rect width="100%" height="100%" fill="%231f1f1f"/><text x="50%" y="50%" fill="%23666" font-size="14" font-family="sans-serif" text-anchor="middle" dominant-baseline="middle">No Image</text></svg>`;
 
 /* ── PlayIcon ── */
 const PlaySvg = () => (

@@ -3,8 +3,8 @@ import HeroBanner       from '@/components/HeroBanner/HeroBanner';
 import SpotlightSection from '@/components/SpotlightSection/SpotlightSection';
 import SideLabelRow     from '@/components/SideLabelRow/SideLabelRow';
 import MovieRow         from '@/components/MovieRow/MovieRow';
-import { getMovieList, getByCountry, parseItems } from '@/services/ophimApi';
-import { useLang } from '@/utils/lang';
+import movieService, { parseItems } from '@/services/movieService';
+import { useLang, getPath } from '@/utils/lang';
 
 export default function NewReleasesPage() {
   const { t } = useLang();
@@ -22,7 +22,7 @@ export default function NewReleasesPage() {
   useEffect(() => {
     document.title = `${t.header.newReleases || 'Phim Mới'} - GienPhim`;
 
-    getMovieList('phim-moi', { page: 1 })
+    movieService.getNewMovies({ page: 1 })
       .then(r => {
         const items = parseItems(r);
         setHero(items.filter(m => m.thumb_url));
@@ -31,17 +31,17 @@ export default function NewReleasesPage() {
       .catch(() => {})
       .finally(() => { done('hero'); done('recent'); });
 
-    getByCountry('han-quoc', { page: 1 })
+    movieService.getKoreanMovies({ page: 1 })
       .then(r => setKorean(parseItems(r)))
       .catch(() => {})
       .finally(() => done('korean'));
 
-    getByCountry('trung-quoc', { page: 1 })
+    movieService.getChineseMovies({ page: 1 })
       .then(r => setChinese(parseItems(r)))
       .catch(() => {})
       .finally(() => done('chinese'));
 
-    getByCountry('au-my', { page: 1 })
+    movieService.getWesternMovies({ page: 1 })
       .then(r => setWestern(parseItems(r)))
       .catch(() => {})
       .finally(() => done('western'));
@@ -55,35 +55,35 @@ export default function NewReleasesPage() {
         title={t.sections?.newMovies || 'Phim mới cập nhật'}
         items={recent}
         loading={loading.recent}
-        seeAllLink="/list/phim-moi"
+        seeAllLink={`${getPath('list')}/phim-moi`}
       />
 
       <MovieRow
         title={t.sections?.todayNew || 'Phim mới nhất hôm nay'}
         items={recent}
         loading={loading.recent}
-        seeAllLink="/list/phim-moi"
+        seeAllLink={`${getPath('list')}/phim-moi`}
       />
 
       <SideLabelRow
         title={t.sections?.korean || 'Điện ảnh Hàn Quốc'}
         items={korean}
         loading={loading.korean}
-        seeAllLink="/country/han-quoc"
+        seeAllLink={`${getPath('country')}/han-quoc`}
       />
 
       <SideLabelRow
         title={t.sections?.chinese || 'Điện ảnh Trung Quốc'}
         items={chinese}
         loading={loading.chinese}
-        seeAllLink="/country/trung-quoc"
+        seeAllLink={`${getPath('country')}/trung-quoc`}
       />
 
       <SideLabelRow
         title={t.sections?.western || 'Điện ảnh Phương Tây'}
         items={western}
         loading={loading.western}
-        seeAllLink="/country/au-my"
+        seeAllLink={`${getPath('country')}/au-my`}
       />
 
       <div style={{ height: 48 }} />
