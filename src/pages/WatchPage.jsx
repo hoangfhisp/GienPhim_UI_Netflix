@@ -159,32 +159,6 @@ export default function WatchPage() {
           provider: item.provider || requestedSource || null,
         };
         setMovie(item);
-
-        const cat = item.category?.[0]?.slug;
-        if (cat) {
-          movieService.getByCategory(cat, { page: 1, limit: 14 })
-            .then(r2 => { if (!cancelled) setCatRelated(parseItems(r2).filter(m => m.slug !== slug)); })
-            .catch(() => { });
-        }
-
-        const country = item.country?.[0]?.slug;
-        if (country) {
-          movieService.getByCountry(country, { page: 1, limit: 14 })
-            .then(rC => { if (!cancelled) setCountryRelated(parseItems(rC).filter(m => m.slug !== slug)); })
-            .catch(() => { });
-        }
-
-        movieService.getFranchiseMovies(item, slug)
-          .then(rF => {
-            if (cancelled) return;
-            const items = parseItems(rF);
-            if (items.length > 0) setFranchise(items);
-          })
-          .catch(() => { });
-
-        movieService.getRelatedMoviesByKeywords(slug, slug)
-          .then(items => { if (!cancelled) setKwRelated(items); })
-          .catch(() => { });
       })
       .catch(() => { })
       .finally(() => { if (!cancelled) setLoading(false); });
@@ -192,6 +166,41 @@ export default function WatchPage() {
       cancelled = true;
     };
   }, [slug, requestedSource]);
+
+  useEffect(() => {
+    if (!movie) return;
+    let cancelled = false;
+
+    const cat = movie.category?.[0]?.slug;
+    if (cat) {
+      movieService.getByCategory(cat, { page: 1, limit: 14 })
+        .then(r2 => { if (!cancelled) setCatRelated(parseItems(r2).filter(m => m.slug !== slug)); })
+        .catch(() => { });
+    }
+
+    const country = movie.country?.[0]?.slug;
+    if (country) {
+      movieService.getByCountry(country, { page: 1, limit: 14 })
+        .then(rC => { if (!cancelled) setCountryRelated(parseItems(rC).filter(m => m.slug !== slug)); })
+        .catch(() => { });
+    }
+
+    movieService.getFranchiseMovies(movie, slug)
+      .then(rF => {
+        if (cancelled) return;
+        const items = parseItems(rF);
+        if (items.length > 0) setFranchise(items);
+      })
+      .catch(() => { });
+
+    movieService.getRelatedMoviesByKeywords(slug, slug)
+      .then(items => { if (!cancelled) setKwRelated(items); })
+      .catch(() => { });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [movie, slug]);
 
   useEffect(() => {
     setTimeout(() => setSelServer(serverIdx), 0);
