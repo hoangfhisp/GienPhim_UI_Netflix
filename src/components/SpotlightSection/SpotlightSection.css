@@ -4,10 +4,14 @@
    ============================================ */
 
 .spotlight-section {
+  position: relative;
+  z-index: 5;
   padding: 8px 40px 32px;
 }
 
 .spotlight-section__header {
+  position: relative;
+  z-index: 6;
   display: flex;
   align-items: center;
   gap: 10px;

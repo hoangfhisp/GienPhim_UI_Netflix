@@ -1,14 +1,31 @@
 import { useState } from 'react';
 import './ImageWithFallback.css';
 
-export default function ImageWithFallback({ src, fallback, alt, className, wrapperClassName, onClick, ...props }) {
+export default function ImageWithFallback({
+  src,
+  fallback,
+  alt,
+  className,
+  wrapperClassName,
+  onClick,
+  role,
+  tabIndex,
+  onKeyDown,
+  ...props
+}) {
   // Track which src URL has finished loading – avoids useEffect race with onLoad
   const [loadedSrc, setLoadedSrc] = useState(null);
 
   const isLoaded = loadedSrc === src;
 
   return (
-    <div className={`img-fallback-wrap ${wrapperClassName || ''} ${!isLoaded ? 'skeleton' : ''}`} onClick={onClick}>
+    <div
+      className={`img-fallback-wrap ${wrapperClassName || ''} ${!isLoaded ? 'skeleton' : ''}`}
+      onClick={onClick}
+      role={role}
+      tabIndex={tabIndex}
+      onKeyDown={onKeyDown}
+    >
       {src && (
         <img
           src={src}

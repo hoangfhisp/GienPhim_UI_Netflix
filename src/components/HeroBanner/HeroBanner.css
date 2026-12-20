@@ -13,10 +13,11 @@
   background: var(--hero-bg);
 }
 
-/* ── Backdrops crossfade ── */
+/* ── Backdrops crossfade & Cinematic Ken Burns ── */
 .hero__backdrop-wrap {
   position: absolute;
   inset: 0;
+  overflow: hidden;
 }
 
 .hero__backdrop {
@@ -25,9 +26,10 @@
   width: 100%;
   height: 100%;
   opacity: 0;
-  transition: opacity 0.9s cubic-bezier(.4, 0, .2, 1);
+  transition: opacity 1.2s cubic-bezier(0.25, 1, 0.5, 1);
   will-change: opacity;
   filter: var(--hero-backdrop-filter);
+  overflow: hidden;
 }
 
 .hero__backdrop-img {
@@ -35,30 +37,29 @@
   height: 100%;
   object-fit: cover;
   object-position: center 15%;
+  transform: scale(1.08);
+  /* Start slightly zoomed-in */
+  transition: transform 9s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  will-change: transform;
 }
 
 .hero__backdrop.visible {
   opacity: var(--hero-backdrop-opacity);
+  z-index: 1;
+  /* Bring active backdrop on top during crossfade */
 }
 
-/* Dedicated swipe-only zone, sits above backdrop but below content */
-.hero__swipe-zone {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 80px; /* leave thumbs area unaffected */
-  z-index: 1;
+.hero__backdrop.visible .hero__backdrop-img {
+  transform: scale(1.0);
+  /* Smoothly zoom out over the slide duration */
 }
+
 
 /* Gradient overlays – lighter so poster shows through */
 .hero__grad-left {
   position: absolute;
   inset: 0;
-  background: linear-gradient(105deg,
-      rgba(8, 8, 8, 0.72) 0%,
-      rgba(8, 8, 8, 0.30) 45%,
-      rgba(8, 8, 8, 0.00) 100%);
+  background: var(--hero-grad-left);
   z-index: 1;
 }
 
@@ -68,8 +69,9 @@
   left: 0;
   right: 0;
   height: calc(28% + 2px);
-  background: linear-gradient(to top, #141414 0%, rgba(20, 20, 20, 0) 100%);
+  background: var(--hero-grad-bottom);
   z-index: 1;
+  pointer-events: none;
 }
 
 /* ── Content ── */
@@ -89,13 +91,13 @@
 /* Text slide-in on each new movie */
 .hero__text {
   opacity: 0;
-  animation: heroTextIn 0.6s cubic-bezier(.25, .46, .45, .94) 0s 1 normal both;
+  animation: heroTextIn 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0s 1 normal both;
 }
 
 @keyframes heroTextIn {
   from {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(20px);
   }
 
   to {
@@ -119,28 +121,29 @@
   padding: 3px 10px;
   border-radius: 4px;
   border: 1px solid var(--hero-badge-border);
-  color: var(--text-primary);
+  color: var(--hero-badge-color, var(--text-primary));
   letter-spacing: 0.4px;
   backdrop-filter: blur(4px);
   background: var(--hero-badge-bg);
 }
 
 .hero__badge--quality {
-  background: var(--netflix-red);
-  border-color: var(--netflix-red);
-  color: #fff;
+  background: var(--hero-badge-quality-bg);
+  border-color: var(--hero-badge-quality-border);
+  color: var(--hero-badge-quality-color);
 }
 
 .hero__badge--ep {
-  background: rgba(70, 211, 105, 0.18);
-  border-color: rgba(70, 211, 105, 0.55);
-  color: var(--green-active);
+  background: var(--hero-badge-ep-bg);
+  border-color: var(--hero-badge-ep-border);
+  color: var(--hero-badge-ep-color);
 }
 
 .hero__badge--imdb {
-  border-color: #f5c518;
-  background: rgba(245, 197, 24, 0.1);
-  color: var(--text-primary);
+  border-color: var(--hero-badge-imdb-border);
+  background: var(--hero-badge-imdb-bg);
+  color: var(--hero-badge-imdb-color);
+  font-weight: 700;
 }
 
 .hero__badge--imdb .imdb-text {
@@ -442,91 +445,139 @@
   object-fit: cover;
 }
 
+/* ── DARK MODE (mặc định) – đáy banner liền mạch ──
+   Áp dụng cùng kỹ thuật overflow như light mode để gradient
+   #141414 tràn vào body, tránh vệt đen thừa khi chuyển banner.
+   ─────────────────────────────────────────────── */
+body:not(.dark-night) .hero {
+  overflow: visible;
+}
+
+body:not(.dark-night) .hero__backdrop-wrap {
+  overflow: hidden;
+}
+
+body:not(.dark-night) .hero__grad-bottom {
+  height: 48%;
+  bottom: -40px;
+  background: linear-gradient(to top,
+      #141414 0%,
+      #141414 20%,
+      rgba(20, 20, 20, 0.85) 50%,
+      rgba(20, 20, 20, 0.45) 75%,
+      rgba(20, 20, 20, 0.00) 100%);
+  pointer-events: none;
+  z-index: 2;
+}
+
 /* ── DARK NIGHT (Light Mode) – Hero banner overrides ──
+
    Hero luôn có nền tối (backdrop ảnh phim) nên text và badge
    vẫn cần màu sáng để đọc được trên ảnh.
    ──────────────────────────────────────────────────── */
-body.dark-night .hero__grad-left {
-  background: linear-gradient(105deg,
-      rgba(0, 0, 0, 0.60) 0%,
-      rgba(0, 0, 0, 0.20) 48%,
-      rgba(0, 0, 0, 0.00) 100%) !important;
+
+/* ── Áp dụng mọi viewport: overflow + grad seamless ── */
+body.dark-night .hero {
+  /* Cho gradient tràn ra ngoài đáy hero để hòa liền với trang */
+  overflow: visible !important;
 }
 
+/* Giữ ảnh backdrop bị clip bên trong, không tràn ra ngoài */
+body.dark-night .hero__backdrop-wrap {
+  overflow: hidden !important;
+}
+
+/* Lớp fade dưới cùng – tràn ra khỏi đáy hero để liền mạch */
 body.dark-night .hero__grad-bottom {
+  height: 48% !important;
+  bottom: -40px !important;
   background: linear-gradient(to top,
-      rgb(255 255 255) 0%,
-      rgb(255 255 255 / 60%) 20%,
-      rgba(255, 255, 255, 0.00) 90%) !important;
+      #ffffff 0%,
+      #ffffff 20%,
+      rgba(255, 255, 255, 0.88) 50%,
+      rgba(255, 255, 255, 0.50) 75%,
+      rgba(255, 255, 255, 0.00) 100%) !important;
+  pointer-events: none !important;
+  z-index: 2 !important;
 }
 
-/* Title – trắng để đọc được trên ảnh nền tối */
-body.dark-night .hero__title {
-  color: #ffffff !important;
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.55) !important;
-}
+/* ── Chỉ desktop (≥768px): màu text/badge/tag/btn trên ảnh ── */
+@media (min-width: 768px) {
+  body.dark-night .hero__grad-left {
+    background: linear-gradient(105deg,
+        rgba(0, 0, 0, 0.60) 0%,
+        rgba(0, 0, 0, 0.20) 48%,
+        rgba(0, 0, 0, 0.00) 100%) !important;
+  }
 
-body.dark-night .hero__origin {
-  color: var(--netflix-red) !important;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
-}
+  /* Title – trắng để đọc được trên ảnh nền tối */
+  body.dark-night .hero__title {
+    color: #ffffff !important;
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.55) !important;
+  }
 
-body.dark-night .hero__meta {
-  color: rgba(255, 255, 255, 0.85) !important;
-}
+  body.dark-night .hero__origin {
+    color: var(--netflix-red) !important;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+  }
 
-body.dark-night .hero__meta-item--time,
-body.dark-night .hero__meta-item--land {
-  color: rgba(255, 255, 255, 0.8) !important;
-}
+  body.dark-night .hero__meta {
+    color: rgba(255, 255, 255, 0.85) !important;
+  }
 
-body.dark-night .hero__desc {
-  color: rgba(255, 255, 255, 0.8) !important;
-}
+  body.dark-night .hero__meta-item--time,
+  body.dark-night .hero__meta-item--land {
+    color: rgba(255, 255, 255, 0.8) !important;
+  }
 
-/* Badge base – viền sáng trên ảnh tối (chỉ badge thường, không phải quality/ep) */
-body.dark-night .hero__badge:not(.hero__badge--quality):not(.hero__badge--ep) {
-  border: 1px solid rgba(255, 255, 255, 0.32) !important;
-  color: #e5e5e5 !important;
-  background: rgba(255, 255, 255, 0.08) !important;
-  backdrop-filter: blur(4px);
-}
+  body.dark-night .hero__desc {
+    color: rgba(255, 255, 255, 0.8) !important;
+  }
 
-/* Quality badge – giữ đỏ Netflix như bên tối */
-body.dark-night .hero__badge--quality {
-  background: var(--netflix-red) !important;
-  border-color: var(--netflix-red) !important;
-  color: #ffffff !important;
-}
+  /* Badge base – viền sáng trên ảnh tối (chỉ badge thường, không phải quality/ep) */
+  body.dark-night .hero__badge:not(.hero__badge--quality):not(.hero__badge--ep) {
+    border: 1px solid rgba(255, 255, 255, 0.32) !important;
+    color: #e5e5e5 !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+    backdrop-filter: blur(4px);
+  }
 
-/* Ep badge – giữ xanh lá như bên tối */
-body.dark-night .hero__badge--ep {
-  background: rgba(70, 211, 105, 0.18) !important;
-  border-color: rgba(70, 211, 105, 0.55) !important;
-  color: var(--green-active) !important;
-}
+  /* Quality badge – giữ đỏ Netflix */
+  body.dark-night .hero__badge--quality {
+    background: var(--netflix-red) !important;
+    border-color: var(--netflix-red) !important;
+    color: #ffffff !important;
+  }
 
-/* Tag – giữ trắng trên ảnh tối */
-body.dark-night .hero__tag {
-  color: #ffffff !important;
-  background: rgba(255, 255, 255, 0.12) !important;
-  border-color: rgba(255, 255, 255, 0.18) !important;
-}
+  /* Ep badge – giữ xanh lá */
+  body.dark-night .hero__badge--ep {
+    background: rgba(70, 211, 105, 0.18) !important;
+    border-color: rgba(70, 211, 105, 0.55) !important;
+    color: var(--green-active) !important;
+  }
 
-body.dark-night .hero__tag:hover {
-  background: rgba(229, 9, 20, 0.25) !important;
-  color: #ffffff !important;
-  border-color: rgba(229, 9, 20, 0.4) !important;
-}
+  /* Tag – giữ trắng trên ảnh tối */
+  body.dark-night .hero__tag {
+    color: #ffffff !important;
+    background: rgba(255, 255, 255, 0.12) !important;
+    border-color: rgba(255, 255, 255, 0.18) !important;
+  }
 
-body.dark-night .hero__info-btn {
-  background: rgb(255, 255, 255) !important;
-  border: 1px solid #111111 !important;
-  color: #111111 !important;
-}
+  body.dark-night .hero__tag:hover {
+    background: rgba(229, 9, 20, 0.25) !important;
+    color: #ffffff !important;
+    border-color: rgba(229, 9, 20, 0.4) !important;
+  }
 
-body.dark-night .hero__info-btn:hover {
-  background: rgba(255, 255, 255, 0.404) !important;
+  body.dark-night .hero__info-btn {
+    background: #ffffff !important;
+    border: 1px solid #111111 !important;
+    color: #111111 !important;
+  }
+
+  body.dark-night .hero__info-btn:hover {
+    background: rgba(255, 255, 255, 0.8) !important;
+  }
 }
 
 /* =========================================
@@ -534,21 +585,24 @@ body.dark-night .hero__info-btn:hover {
    ========================================= */
 @media (max-width: 767px) {
   .hero {
-    height: 50vh !important;
-    min-height: 360px !important;
-    max-height: 420px !important;
-    touch-action: pan-y !important; /* Prevent browser from hijacking horizontal swipes */
+    height: 65vh !important;
+    min-height: 480px !important;
+    max-height: 560px !important;
   }
 
   .hero__grad-left {
-    background: linear-gradient(to bottom,
-        rgba(8, 8, 8, 0.0) 0%,
-        rgba(8, 8, 8, 0.2) 40%,
-        rgba(20, 20, 20, 1) 90%) !important;
+    background: var(--hero-grad-mobile) !important;
+    bottom: -3px !important;
+    height: calc(100% + 3px) !important;
   }
 
   .hero__grad-bottom {
     display: none !important;
+  }
+
+  /* Light mode: giữ grad-bottom để fade trắng liền mạch xuống trang */
+  body.dark-night .hero__grad-bottom {
+    display: block !important;
   }
 
   /* Text rests near the bottom gradient */
@@ -579,7 +633,8 @@ body.dark-night .hero__info-btn:hover {
     letter-spacing: 0.5px !important;
     text-transform: uppercase !important;
     text-align: center !important;
-    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9) !important;
+    text-shadow: var(--hero-title-shadow-mobile) !important;
+    color: var(--hero-title-color-mobile) !important;
     width: 100% !important;
     margin-bottom: 4px !important;
     line-height: 1.15 !important;
@@ -588,26 +643,90 @@ body.dark-night .hero__info-btn:hover {
   .hero__origin {
     order: 2 !important;
     font-size: 14px !important;
-    color: #e5b366 !important;
+    color: var(--hero-origin-color-mobile) !important;
     text-align: center !important;
     margin-top: 0 !important;
     margin-bottom: 12px !important;
     font-weight: 500 !important;
-    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8) !important;
+    text-shadow: var(--hero-origin-shadow-mobile) !important;
+  }
+
+  .hero__actions {
+    display: flex !important;
+    order: 3 !important;
+    justify-content: center !important;
+    width: 90% !important;
+    max-width: 340px !important;
+    margin: 16px auto 0 !important;
+    gap: 12px !important;
+  }
+
+  .hero__play-btn {
+    flex: 1 !important;
+    height: 44px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: var(--hero-play-bg-mobile) !important;
+    color: var(--hero-play-color-mobile) !important;
+    border-radius: 12px !important;
+    padding: 0 16px !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    box-shadow: 0 4px 12px rgba(255, 107, 82, 0.2) !important;
+    transition: transform 0.2s, background-color 0.2s !important;
+  }
+
+  .hero__play-btn svg {
+    fill: var(--hero-play-svg-fill-mobile) !important;
+  }
+
+  .hero__info-btn {
+    flex: 1 !important;
+    height: 44px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: var(--hero-info-bg-mobile) !important;
+    color: var(--hero-info-color-mobile) !important;
+    border-radius: 12px !important;
+    padding: 0 16px !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    border: none !important;
+    transition: transform 0.2s, background-color 0.2s !important;
+  }
+
+  .hero__info-btn svg {
+    stroke: var(--hero-info-svg-stroke-mobile) !important;
   }
 
   .hero__badge-row {
-    order: 3 !important;
+    order: 4 !important;
     justify-content: center !important;
+    margin-top: 14px !important;
     margin-bottom: 0 !important;
     gap: 5px !important;
   }
 
   .hero__meta,
-  .hero__tags,
-  .hero__desc,
-  .hero__actions {
+  .hero__tags {
     display: none !important;
+  }
+
+  .hero__desc {
+    display: -webkit-box !important;
+    order: 5 !important;
+    text-align: center !important;
+    font-size: 12.5px !important;
+    color: var(--hero-desc-color-mobile) !important;
+    line-height: 1.6 !important;
+    margin-top: 12px !important;
+    margin-bottom: 0 !important;
+    -webkit-line-clamp: 2 !important;
+    -webkit-box-orient: vertical !important;
+    overflow: hidden !important;
+    max-width: 90% !important;
   }
 
   /* Thumbs at bottom */
@@ -625,12 +744,14 @@ body.dark-night .hero__info-btn:hover {
     flex-wrap: nowrap !important;
     padding: 0 18px !important;
     -webkit-overflow-scrolling: touch !important;
-    scrollbar-width: none !important; /* Firefox */
+    scrollbar-width: none !important;
+    /* Firefox */
     pointer-events: auto !important;
   }
 
   .hero__thumbs::-webkit-scrollbar {
-    display: none !important; /* Chrome/Safari */
+    display: none !important;
+    /* Chrome/Safari */
   }
 
   .hero__thumb-wrap {
@@ -640,16 +761,20 @@ body.dark-night .hero__info-btn:hover {
     border: 2px solid transparent !important;
     opacity: 0.5 !important;
     flex-shrink: 0 !important;
+    background: transparent !important;
+    outline: none !important;
+    -webkit-tap-highlight-color: transparent !important;
   }
 
   .hero__thumb-wrap.active {
     width: 44px !important;
     height: 44px !important;
-    border-color: #fff !important;
+    border-color: var(--netflix-red) !important;
     opacity: 1 !important;
     transform: none !important;
     border-radius: 50% !important;
     pointer-events: auto !important;
+    background: transparent !important;
   }
 
   .hero__thumb-img {
@@ -660,32 +785,32 @@ body.dark-night .hero__info-btn:hover {
   .hero__badge {
     font-size: 9px !important;
     padding: 2px 5px !important;
+    border: 1px solid var(--hero-badge-border-mobile) !important;
+    background: var(--hero-badge-bg-mobile) !important;
+    color: var(--hero-badge-color-mobile) !important;
   }
 
-  body .hero__badge--imdb,
-  body.dark-night .hero__badge--imdb {
-    border-color: #f5c518 !important;
-    color: #fff !important;
-    background: transparent !important;
+  .hero__badge--imdb {
+    border-color: var(--hero-badge-imdb-border-mobile) !important;
+    background: var(--hero-badge-imdb-bg-mobile) !important;
+    color: var(--hero-badge-imdb-color-mobile) !important;
+    font-weight: 700 !important;
   }
 
-  body .hero__badge--imdb .imdb-text,
-  body.dark-night .hero__badge--imdb .imdb-text {
+  .hero__badge--imdb .imdb-text {
     color: #f5c518 !important;
     font-weight: 700 !important;
   }
 
-  body .hero__badge--ep,
-  body.dark-night .hero__badge--ep {
-    background: #fff !important;
-    color: #000 !important;
-    border-color: #fff !important;
+  .hero__badge--ep {
+    background: var(--hero-badge-ep-bg-mobile) !important;
+    color: var(--hero-badge-ep-color-mobile) !important;
+    border-color: var(--hero-badge-ep-border-mobile) !important;
   }
 
-  body .hero__badge--quality,
-  body.dark-night .hero__badge--quality {
-    background: transparent !important;
-    border-color: rgba(255, 255, 255, 0.6) !important;
-    color: #fff !important;
+  .hero__badge--quality {
+    background: var(--hero-badge-quality-bg-mobile) !important;
+    border-color: var(--hero-badge-quality-border-mobile) !important;
+    color: var(--hero-badge-quality-color-mobile) !important;
   }
 }

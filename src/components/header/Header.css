@@ -433,9 +433,67 @@ body.has-ann-bar .header::after {
   margin-left: auto;
 }
 
+.header__guest-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 /* Hide login btn on mobile (moved to drawer) */
 .header__login-btn--desktop {
   display: inline-flex;
+}
+
+.header__settings-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--btn-settings-bg);
+  border: 1px solid var(--btn-settings-border);
+  color: var(--btn-settings-color);
+  cursor: pointer;
+  transition: all 0.25s ease;
+  flex-shrink: 0;
+}
+
+.header__settings-btn:hover {
+  background: var(--btn-settings-hover-bg);
+  color: var(--btn-settings-hover-color);
+  border-color: var(--btn-settings-hover-border);
+  transform: rotate(30deg);
+}
+
+.drawer__guest-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.drawer__settings-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 4px;
+  padding: 11px 16px;
+  background: var(--btn-settings-bg);
+  border: 1px solid var(--btn-settings-border);
+  color: var(--btn-settings-color);
+  font-size: 14px;
+  font-weight: 500;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.drawer__settings-btn:hover {
+  background: var(--btn-settings-hover-bg);
+  color: var(--btn-settings-hover-color);
+  border-color: var(--btn-settings-hover-border);
 }
 
 /* ---------- HAMBURGER (mobile) ---------- */
@@ -770,8 +828,9 @@ body.has-ann-bar .header::after {
     font-size: 22px;
   }
 
-  /* Hide desktop login button and profile on mobile (moved to drawer) */
+  /* Hide desktop login button, settings button and profile on mobile (moved to drawer) */
   .header__login-btn--desktop,
+  .header__settings-btn--desktop,
   .header__profile {
     display: none !important;
   }

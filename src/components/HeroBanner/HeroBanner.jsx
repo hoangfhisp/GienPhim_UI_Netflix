@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { imgUrl, getMovieImages } from '@/services/ophimApi';
+import { imgUrl, getMovieImages } from '@/services/movieService';
 import ImageWithFallback from '@/components/ImageWithFallback/ImageWithFallback';
 import './HeroBanner.css';
 import { getPath, useLang } from '@/utils/lang';
@@ -56,9 +56,8 @@ export default function HeroBanner({ movies = [], loading = false }) {
   const [activeIdx, setActiveIdx] = useState(0);
   const [backdropCache, setBackdropCache] = useState({});
   const timerRef = useRef(null);
-  const heroRef = useRef(null);
-  const swipeStartX = useRef(null);
-  const swipeStartY = useRef(null);
+  const thumbsRef = useRef(null);
+  const touchRef = useRef({ startX: 0, startY: 0, deltaX: 0, isHorizontal: false, ignore: false });
 
   // Fetch hình ảnh bổ sung nếu thiếu hình ngang hoặc trên Desktop
   useEffect(() => {
@@ -95,43 +94,57 @@ export default function HeroBanner({ movies = [], loading = false }) {
     setActiveIdx(i => (i - 1 + items.length) % items.length);
   }, [items.length]);
 
-  /* Swipe detection via imperative listeners on hero element.
-   * Using refs avoids stale closures and re-render interference. */
-  const nextRef = useRef(next);
-  const prevRef = useRef(prev);
-  useEffect(() => { nextRef.current = next; }, [next]);
-  useEffect(() => { prevRef.current = prev; }, [prev]);
+  const handleTouchStart = useCallback((e) => {
+    if (e.touches.length !== 1) return;
+    if (e.target.closest('.hero__thumbs')) {
+      touchRef.current.ignore = true;
+      return;
+    }
+    const t0 = e.touches[0];
+    touchRef.current = {
+      startX: t0.clientX,
+      startY: t0.clientY,
+      deltaX: 0,
+      isHorizontal: false,
+      ignore: false,
+    };
+  }, []);
+
+  const handleTouchMove = useCallback((e) => {
+    const tr = touchRef.current;
+    if (tr.ignore || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - tr.startX;
+    const dy = e.touches[0].clientY - tr.startY;
+    if (!tr.isHorizontal && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
+      if (Math.abs(dx) > Math.abs(dy)) {
+        tr.isHorizontal = true;
+      } else {
+        tr.ignore = true;
+        return;
+      }
+    }
+    if (tr.isHorizontal) {
+      tr.deltaX = dx;
+    }
+  }, []);
+
+  const handleTouchEnd = useCallback(() => {
+    const tr = touchRef.current;
+    if (!tr.ignore && tr.isHorizontal && Math.abs(tr.deltaX) >= 45 && items.length > 1) {
+      if (tr.deltaX < 0) next();
+      else prev();
+    }
+    touchRef.current = { startX: 0, startY: 0, deltaX: 0, isHorizontal: false, ignore: false };
+  }, [items.length, next, prev]);
 
   useEffect(() => {
-    const el = heroRef.current;
-    if (!el) return;
-
-    const onStart = (e) => {
-      // Ignore touches starting inside the thumbnail strip
-      if (e.target.closest('.hero__thumbs')) return;
-      swipeStartX.current = e.touches[0].clientX;
-      swipeStartY.current = e.touches[0].clientY;
-    };
-
-    const onEnd = (e) => {
-      if (swipeStartX.current === null) return;
-      const dx = e.changedTouches[0].clientX - swipeStartX.current;
-      const dy = e.changedTouches[0].clientY - swipeStartY.current;
-      swipeStartX.current = null;
-      // Trigger if horizontal movement exceeds threshold and is more horizontal than vertical
-      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) {
-        if (dx < 0) nextRef.current();
-        else prevRef.current();
-      }
-    };
-
-    el.addEventListener('touchstart', onStart, { passive: true });
-    el.addEventListener('touchend', onEnd, { passive: true });
-    return () => {
-      el.removeEventListener('touchstart', onStart);
-      el.removeEventListener('touchend', onEnd);
-    };
-  }, [items.length]); // re-attach when movies load (heroRef is null during skeleton)
+    if (window.innerWidth > 767 || !thumbsRef.current) return;
+    const container = thumbsRef.current;
+    const activeEl = container.children[activeIdx];
+    if (!activeEl) return;
+    const targetLeft = activeEl.offsetLeft - (container.clientWidth - activeEl.offsetWidth) / 2;
+    container.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+  }, [activeIdx]);
 
   /* Auto-advance – luôn chạy, không pause khi hover */
   useEffect(() => {
@@ -156,8 +169,10 @@ export default function HeroBanner({ movies = [], loading = false }) {
 
   /* Ưu tiên ảnh từ TMDB Cache -> thumb_url -> poster_url */
   const posterSrc = (m) => {
-    if (backdropCache[m.slug]) return backdropCache[m.slug];
-    return imgUrl(m?.thumb_url || m?.poster_url);
+    if (backdropCache[m?.slug]) return backdropCache[m.slug];
+    if (m?.thumb_url && m.thumb_url !== '/placeholder.jpg') return m.thumb_url;
+    if (m?.poster_url && m.poster_url !== '/placeholder.jpg') return m.poster_url;
+    return '/placeholder.jpg';
   };
 
   /* Meta info */
@@ -167,16 +182,18 @@ export default function HeroBanner({ movies = [], loading = false }) {
   const desc      = stripHtml(movie?.content || movie?.description || '');
 
   return (
-    <section 
-      ref={heroRef}
-      className="hero" 
+    <section
+      className="hero"
       aria-label={t.common.featuredMovies}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
     >
       {/* Crossfade backdrops */}
       <div className="hero__backdrop-wrap" aria-hidden="true">
         {items.map((m, i) => (
           <ImageWithFallback
-            key={m._id}
+            key={m.id || m.slug || m._id || i}
             wrapperClassName={`hero__backdrop ${i === activeIdx ? 'visible' : ''}`}
             className="hero__backdrop-img"
             src={posterSrc(m)}
@@ -191,7 +208,7 @@ export default function HeroBanner({ movies = [], loading = false }) {
 
       {/* Content */}
       <div className="hero__content">
-        <div className="hero__text" key={movie._id}>
+        <div className="hero__text" key={movie.id || movie.slug || movie._id}>
 
           {/* Badges */}
           <div className="hero__badge-row">
@@ -222,7 +239,7 @@ export default function HeroBanner({ movies = [], loading = false }) {
             <div className="hero__tags">
               {movie.category.map((c) => (
                 <Link
-                  key={c.id}
+                  key={c.id || c.slug}
                   to={`${getPath('category')}/${c.slug}`}
                   className="hero__tag"
                   onClick={(e) => e.stopPropagation()}
@@ -259,7 +276,7 @@ export default function HeroBanner({ movies = [], loading = false }) {
 
           {/* Actions */}
           <div className="hero__actions">
-            <Link to={`${getPath('movie')}/${movie.slug}`} className="hero__play-btn">
+            <Link to={`${getPath('watch')}/${movie.slug}`} className="hero__play-btn">
               <PlaySvg /> {t.myList.watchNow}
             </Link>
             <Link to={`${getPath('movie')}/${movie.slug}`} className="hero__info-btn">
@@ -270,18 +287,17 @@ export default function HeroBanner({ movies = [], loading = false }) {
       </div>
 
       {/* Thumbnail strip – ẩn trên mobile bằng CSS */}
-      <div className="hero__thumbs" aria-label={t.common.selectMovie}>
+      <div className="hero__thumbs" ref={thumbsRef} aria-label={t.common.selectMovie}>
         {items.map((m, i) => (
           <button
-            key={m._id}
+            key={m.id || m.slug || m._id || i}
             type="button"
             className={`hero__thumb-wrap ${i === activeIdx ? 'active' : ''}`}
             title={m.name}
             onClick={(e) => { goTo(i); e.currentTarget.blur(); }}
           >
             <ImageWithFallback
-              key={m._id}
-              src={imgUrl(m.thumb_url)}
+              src={(m.thumb_url && m.thumb_url !== '/placeholder.jpg') ? m.thumb_url : (m.poster_url || '/placeholder.jpg')}
               alt={m.name}
               className="hero__thumb-img"
             />
