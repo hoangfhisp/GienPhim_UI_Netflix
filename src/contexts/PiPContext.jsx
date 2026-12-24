@@ -15,7 +15,7 @@ const PiPContext = createContext(null);
 
 export function PiPProvider({ children }) {
   const [video, setVideoState] = useState({
-    embedUrl: '', m3u8Url: '', movieName: '', movieSlug: '', epName: '', epSlug: '', serverIdx: 0,
+    embedUrl: '', m3u8Url: '', movieName: '', movieSlug: '', epName: '', epSlug: '', serverIdx: 0, source: '',
   });
   const [isPiP, setIsPiP] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
@@ -36,7 +36,7 @@ export function PiPProvider({ children }) {
   const prevEmbedUrlRef = useRef('');
 
   /* ── Video registration ── */
-  const registerVideo = useCallback((embedUrl, m3u8Url, movieName, movieSlug, epName = '', epSlug = '', serverIdx = 0) => {
+  const registerVideo = useCallback((embedUrl, m3u8Url, movieName, movieSlug, epName = '', epSlug = '', serverIdx = 0, source = '') => {
     // Reset banner Play mỗi khi đổi phim hoặc đổi tập (embedUrl hoặc m3u8Url thay đổi)
     const currentUrl = embedUrl || m3u8Url;
     if (prevEmbedUrlRef.current && prevEmbedUrlRef.current !== currentUrl) {
@@ -44,7 +44,7 @@ export function PiPProvider({ children }) {
     }
     prevEmbedUrlRef.current = currentUrl;
 
-    setVideoState({ embedUrl, m3u8Url, movieName, movieSlug, epName, epSlug, serverIdx });
+    setVideoState({ embedUrl, m3u8Url, movieName, movieSlug, epName, epSlug, serverIdx, source });
   }, []);
 
   /** WatchPage overlay click → bắt đầu phát */
@@ -64,7 +64,7 @@ export function PiPProvider({ children }) {
   const stopPiP = useCallback(() => {
     setIsPiP(false);
     setHasStarted(false);
-    setVideoState({ embedUrl: '', m3u8Url: '', movieName: '', movieSlug: '', epName: '', epSlug: '', serverIdx: 0 });
+    setVideoState({ embedUrl: '', m3u8Url: '', movieName: '', movieSlug: '', epName: '', epSlug: '', serverIdx: 0, source: '' });
   }, []);
 
   /**
