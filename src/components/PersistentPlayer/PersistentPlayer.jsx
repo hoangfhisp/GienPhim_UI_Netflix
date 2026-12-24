@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { usePiP } from '@/contexts/PiPContext';
-import { useLang } from '@/utils/lang';
+import { getPath, useLang } from '@/utils/lang';
 import ArtplayerPlayer from '@/components/Artplayer/Artplayer';
 import './PersistentPlayer.css';
 
@@ -171,12 +171,17 @@ export default function PersistentPlayer() {
    * Chỉ navigate. Khi WatchPage mount → slot register → effectiveIsPiP=false tự động.
    * Không cần gọi expandPiP() vì playerSlot != null sẽ override isPiP. */
   const handleExpand = useCallback(() => {
-    let url = `/watch/${video.movieSlug}`;
+    const params = new URLSearchParams();
     if (video.epSlug) {
-      url += `?ep=${video.epSlug}&server=${video.serverIdx || 0}`;
+      params.set('ep', video.epSlug);
+      params.set('server', String(video.serverIdx ?? 0));
     }
-    navigate(url);
-  }, [navigate, video.movieSlug, video.epSlug, video.serverIdx]);
+    if (video.source) {
+      params.set('source', video.source);
+    }
+    const query = params.toString();
+    navigate(`${getPath('watch')}/${video.movieSlug}${query ? `?${query}` : ''}`);
+  }, [navigate, video.movieSlug, video.epSlug, video.serverIdx, video.source]);
 
   /* ══════════════════════════════════════════
      Tính style container theo mode

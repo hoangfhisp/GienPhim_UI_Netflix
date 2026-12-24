@@ -68,10 +68,20 @@ const EpisodeList = ({ movie, currentEpSlug, onEpClick, initialServer = 0 }) => 
                   key={si}
                   className={`ep-server-btn${selServer === si ? ' active' : ''}`}
                   onClick={() => {
+                    if (si === selServer) return;
                     setSelServer(si);
                     setEpSearch('');
-                    // Auto-switch to the same episode on the new server
-                    const matchingEp = sv.server_data.find(e => e.slug === currentEpSlug);
+                    if (!currentEpSlug) return;
+                    // Auto-switch to the same episode on the new server (or the single episode for Full movies)
+                    const isFull =
+                      sv.server_data?.length === 1 &&
+                      (server?.server_data?.length === 1 ||
+                        movie?.episode_current?.toLowerCase().includes('full') ||
+                        sv.server_data[0]?.slug?.toLowerCase() === 'full' ||
+                        sv.server_data[0]?.name?.toLowerCase() === 'full');
+                    const matchingEp =
+                      sv.server_data?.find(e => e.slug === currentEpSlug) ||
+                      (isFull ? sv.server_data[0] : null);
                     if (matchingEp) {
                       onEpClick(matchingEp, si);
                     }

@@ -44,7 +44,8 @@ export default function WatchPage() {
   const navigate = useNavigate();
 
   const epSlug = searchParams.get('ep') || '';
-  const serverIdx = parseInt(searchParams.get('server') || '0', 10);
+  const parsedServerIdx = parseInt(searchParams.get('server') || '0', 10);
+  const serverIdx = Number.isNaN(parsedServerIdx) || parsedServerIdx < 0 ? 0 : parsedServerIdx;
   const sourceParam = searchParams.get('source');
   const requestedSource = sourceParam === 'kkphim' || sourceParam === 'ophim' ? sourceParam : null;
 
@@ -58,7 +59,6 @@ export default function WatchPage() {
   const [kwRelated, setKwRelated] = useState([]);
   const [franchise, setFranchise] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [selServer, setSelServer] = useState(serverIdx);
   const loadedSourceRef = useRef({ slug: null, provider: null });
 
   /* PiPContext API mới */
@@ -158,7 +158,7 @@ export default function WatchPage() {
           slug,
           provider: item.provider || requestedSource || null,
         };
-        setMovie(item);
+        setMovie({ ...item, _loadedSlug: slug });
       })
       .catch(() => { })
       .finally(() => { if (!cancelled) setLoading(false); });
@@ -202,32 +202,56 @@ export default function WatchPage() {
     };
   }, [movie, slug]);
 
-  useEffect(() => {
-    setTimeout(() => setSelServer(serverIdx), 0);
-  }, [serverIdx, epSlug]);
+  const resolvedServerIdx = useMemo(() => {
+    if (!movie?.episodes?.length) return serverIdx;
+    return serverIdx < movie.episodes.length ? serverIdx : 0;
+  }, [movie, serverIdx]);
 
   const currentEp = useMemo(() => {
     if (!movie?.episodes) return null;
-    const server = movie.episodes[selServer];
+    const server = movie.episodes[resolvedServerIdx];
     if (!server) return null;
     return server.server_data.find(e => e.slug === epSlug) || server.server_data[0];
-  }, [movie, selServer, epSlug]);
+  }, [movie, resolvedServerIdx, epSlug]);
 
   const nextEp = useMemo(() => {
     if (!movie?.episodes || !currentEp) return null;
-    const serverData = movie.episodes[selServer]?.server_data || [];
+    const serverData = movie.episodes[resolvedServerIdx]?.server_data || [];
     const currentIndex = serverData.findIndex(e => e.slug === currentEp.slug);
     if (currentIndex !== -1 && currentIndex < serverData.length - 1) {
       return serverData[currentIndex + 1];
     }
     return null;
-  }, [movie, currentEp, selServer]);
+  }, [movie, currentEp, resolvedServerIdx]);
 
-  const goEp = (ep, si = selServer) => {
+  const activeSource = requestedSource || movie?.provider || '';
+
+  useEffect(() => {
+    if (loading || !movie || !currentEp) return;
+    if (movie._loadedSlug !== slug) return;
+    if (requestedSource && movie.provider && movie.provider !== requestedSource) return;
+
+    const targetEp = currentEp.slug || '';
+    const targetServer = String(resolvedServerIdx);
+
+    const needsUpdate =
+      (targetEp && searchParams.get('ep') !== targetEp) ||
+      searchParams.get('server') !== targetServer ||
+      (activeSource && searchParams.get('source') !== activeSource);
+
+    if (!needsUpdate) return;
+
+    const next = new URLSearchParams(searchParams);
+    if (targetEp) next.set('ep', targetEp);
+    next.set('server', targetServer);
+    if (activeSource) next.set('source', activeSource);
+    setSP(next, { replace: true });
+  }, [loading, movie, currentEp, slug, requestedSource, activeSource, resolvedServerIdx, searchParams, setSP]);
+
+  const goEp = (ep, si = resolvedServerIdx) => {
     const next = new URLSearchParams();
     next.set('ep', ep.slug);
     next.set('server', si);
-    const activeSource = requestedSource || movie?.provider;
     if (activeSource) next.set('source', activeSource);
     setSP(next);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -238,9 +262,9 @@ export default function WatchPage() {
 
   useEffect(() => {
     if ((embedUrl || m3u8Url) && movie?.name) {
-      registerVideo(embedUrl, m3u8Url, movie.name, slug, currentEp?.name || '', currentEp?.slug || '', selServer);
+      registerVideo(embedUrl, m3u8Url, movie.name, slug, currentEp?.name || '', currentEp?.slug || '', resolvedServerIdx, activeSource);
     }
-  }, [embedUrl, m3u8Url, movie?.name, slug, currentEp?.name, currentEp?.slug, selServer, registerVideo]);
+  }, [embedUrl, m3u8Url, movie?.name, slug, currentEp?.name, currentEp?.slug, resolvedServerIdx, activeSource, registerVideo]);
 
   useEffect(() => {
     if (movie?.name) {
@@ -259,7 +283,7 @@ export default function WatchPage() {
   const handlePlayClick = () => {
     startVideo();
     if (isAuthenticated && selectedProfile && slug && currentEp) {
-      movieApi.saveHistory(slug, currentEp.name, currentEp.slug, selServer, 0, movie?.provider).catch(e => console.error('Failed to save history', e));
+      movieApi.saveHistory(slug, currentEp.name, currentEp.slug, resolvedServerIdx, 0, movie?.provider).catch(e => console.error('Failed to save history', e));
     }
   };
 
@@ -348,7 +372,10 @@ export default function WatchPage() {
             >
               <BookmarkIcon /> {isSaved ? t.movieDetail.saved : t.movieDetail.save}
             </button>
-            <Link to={getPath('myList')} className="wp-btn wp-btn--ghost">
+            <Link
+              to={`${getPath('myList')}?tab=history${activeSource ? `&source=${encodeURIComponent(activeSource)}` : ''}`}
+              className="wp-btn wp-btn--ghost"
+            >
               <HistoryIcon /> {t.watch.history}
             </Link>
             <Link to={`${getPath('movie')}/${slug}`} className="wp-btn wp-btn--detail">
@@ -370,10 +397,9 @@ export default function WatchPage() {
           currentEpSlug={currentEp?.slug}
           onEpClick={(ep, si) => {
             setHasStarted(false);
-            setSelServer(si);
             goEp(ep, si);
           }}
-          initialServer={selServer}
+          initialServer={resolvedServerIdx}
         />
       </div>
 

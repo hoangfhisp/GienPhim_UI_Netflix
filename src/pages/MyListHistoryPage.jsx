@@ -66,8 +66,21 @@ export default function MyListHistoryPage() {
   const [history, setHistory] = useState([]);
   const [saved, setSaved] = useState([]);
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = searchParams.get("tab") || "history";
-  const [sourceFilter, setSourceFilter] = useState("current");
+  const [activeSource, setActiveSource] = useState(() => getEffectiveServer());
+  const otherSource = activeSource === "kkphim" ? "ophim" : "kkphim";
+
+  const rawTab = searchParams.get("tab");
+  const activeTab = rawTab === "saved" ? "saved" : "history";
+
+  const rawSource = searchParams.get("source");
+  const targetSource =
+    rawSource === "kkphim" || rawSource === "ophim"
+      ? rawSource
+      : rawSource === "other"
+        ? otherSource
+        : activeSource;
+  const sourceFilter = targetSource === activeSource ? "current" : "other";
+
   const [loading, setLoading] = useState(false);
   const [historyPage, setHistoryPage] = useState(1);
   const [savedPage, setSavedPage] = useState(1);
@@ -79,9 +92,22 @@ export default function MyListHistoryPage() {
   const navigate = useNavigate();
   const t = getT();
 
-  const activeSource = getEffectiveServer();
-  const otherSource = activeSource === "kkphim" ? "ophim" : "kkphim";
-  const targetSource = sourceFilter === "current" ? activeSource : otherSource;
+  useEffect(() => {
+    const onServerChanged = () => {
+      setActiveSource(getEffectiveServer());
+    };
+    window.addEventListener("gp_server_changed", onServerChanged);
+    return () => window.removeEventListener("gp_server_changed", onServerChanged);
+  }, []);
+
+  useEffect(() => {
+    if (rawTab !== activeTab || rawSource !== targetSource) {
+      const next = new URLSearchParams(searchParams);
+      next.set("tab", activeTab);
+      next.set("source", targetSource);
+      setSearchParams(next, { replace: true });
+    }
+  }, [rawTab, activeTab, rawSource, targetSource, searchParams, setSearchParams]);
 
   useEffect(() => {
     const title = activeTab === 'history' ? t.myList.history : t.myList.saved;
@@ -108,7 +134,18 @@ export default function MyListHistoryPage() {
   }, [isAuthenticated, selectedProfile, authLoading, navigate]);
 
   const handleTabChange = (tab) => {
-    setSearchParams({ tab });
+    const next = new URLSearchParams(searchParams);
+    next.set("tab", tab);
+    next.set("source", targetSource);
+    setSearchParams(next);
+  };
+
+  const handleSourceChange = (nextSource) => {
+    if (nextSource === targetSource) return;
+    const next = new URLSearchParams(searchParams);
+    next.set("tab", activeTab);
+    next.set("source", nextSource);
+    setSearchParams(next);
   };
 
   const historyReqIdRef = useRef(0);
@@ -186,7 +223,7 @@ export default function MyListHistoryPage() {
       savedReqIdRef.current += 1;
       window.removeEventListener("gp_server_changed", handleServerChanged);
     };
-  }, [activeTab, sourceFilter, selectedProfile, authLoading, pageSize, fetchHistory, fetchSaved]);
+  }, [activeTab, targetSource, selectedProfile, authLoading, pageSize, fetchHistory, fetchSaved]);
 
   // Scroll to top whenever page number changes
   useEffect(() => {
@@ -276,7 +313,7 @@ export default function MyListHistoryPage() {
       if (item.slug && !slugsSet.has(cacheKey)) {
         slugsSet.add(cacheKey);
         pendingKeys.add(cacheKey);
-        movieService.getMovieDetailBySource(item.slug, item.source).then(res => {
+        movieService.getMovieDetailBySource(item.slug, item.source || targetSource).then(res => {
           pendingKeys.delete(cacheKey);
           if (cancelled) return;
           const detail = res?.movie ? { ...res.movie, episodes: res.episodes } : (res?.data?.item || res);
@@ -375,7 +412,7 @@ export default function MyListHistoryPage() {
             <button
               type="button"
               className={`mylist-source-tab ${sourceFilter === "current" ? "active" : ""}`}
-              onClick={() => setSourceFilter("current")}
+              onClick={() => handleSourceChange(activeSource)}
             >
               <span>{SOURCE_LABELS[activeSource] || activeSource}</span>
               <span className="mylist-source-tab__tag">{t.myList.currentSource || "Hiện tại"}</span>
@@ -383,7 +420,7 @@ export default function MyListHistoryPage() {
             <button
               type="button"
               className={`mylist-source-tab ${sourceFilter === "other" ? "active" : ""}`}
-              onClick={() => setSourceFilter("other")}
+              onClick={() => handleSourceChange(otherSource)}
             >
               <span>{SOURCE_LABELS[otherSource] || otherSource}</span>
               <span className="mylist-source-tab__tag">{t.myList.otherSource || "Nguồn khác"}</span>
@@ -459,6 +496,19 @@ export default function MyListHistoryPage() {
                 const searchHref = `${getPath("search")}?keyword=${encodeURIComponent(searchKeyword)}`;
                 const rawSrc = detail?.thumb_url || detail?.poster_url || item.thumb_url || item.poster_url;
                 const resolvedImg = rawSrc ? imgUrl(rawSrc) : "";
+                const itemSource = item.source || detail?.provider || targetSource;
+                const parsedEpServer = Number(item.episode?.server);
+                const itemServer = Number.isInteger(parsedEpServer) && parsedEpServer >= 0 ? parsedEpServer : 0;
+                const fallbackEpSlug =
+                  detail?.episodes?.[itemServer]?.server_data?.[0]?.slug ||
+                  detail?.episodes?.[0]?.server_data?.[0]?.slug ||
+                  "1";
+                const itemEpSlug = item.episode?.slug || fallbackEpSlug;
+                const watchParams = new URLSearchParams();
+                watchParams.set("ep", String(itemEpSlug));
+                watchParams.set("server", String(itemServer));
+                if (itemSource) watchParams.set("source", itemSource);
+                const watchHref = `${getPath("watch")}/${item.slug}?${watchParams.toString()}`;
 
                 return (
                 <div key={item.historyId || item.favoriteId || item.id} className="mylist-card">
@@ -472,7 +522,7 @@ export default function MyListHistoryPage() {
                       if (window.innerWidth <= 768) {
                         const path =
                           activeTab === "history"
-                            ? `${getPath("watch")}/${item.slug}?ep=${item.episode?.slug || 1}&server=${item.episode?.server ?? 0}`
+                            ? watchHref
                             : `${getPath("movie")}/${item.slug}`;
                         navigate(path);
                       }
@@ -542,7 +592,7 @@ export default function MyListHistoryPage() {
                           isOtherSource
                             ? searchHref
                             : activeTab === "history"
-                              ? `${getPath("watch")}/${item.slug}?ep=${item.episode?.slug || 1}&server=${item.episode?.server ?? 0}`
+                              ? watchHref
                               : `${getPath("movie")}/${item.slug}`
                         }
                         className="mylist-card__play"
