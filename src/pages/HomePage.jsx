@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import HeroBanner from "@/components/HeroBanner/HeroBanner";
 import MovieRow from "@/components/MovieRow/MovieRow";
 import CategoryCards from "@/components/CategoryCards/CategoryCards";
@@ -25,6 +25,8 @@ export default function HomePage() {
   const [upcomingMovies, setUpcomingMovies] = useState([]);
   const [dubbedMovies, setDubbedMovies] = useState([]);
   const [vietsubMovies, setVietsubMovies] = useState([]);
+  const [lowerVisible, setLowerVisible] = useState(() => typeof IntersectionObserver === 'undefined');
+  const lowerSentinelRef = useRef(null);
 
   const [loading, setLoading] = useState({
     hero: true,
@@ -42,90 +44,124 @@ export default function HomePage() {
     vietsub: true,
   });
 
-  const done = (key) => setLoading((p) => ({ ...p, [key]: false }));
+  const done = useCallback((key) => setLoading((p) => ({ ...p, [key]: false })), []);
 
+  // Above-the-fold sections: fetch immediately on mount
   useEffect(() => {
+    let cancelled = false;
     document.title = `${t.header?.home || 'Trang Chủ'} - GienPhim`;
 
     /* Hero */
     movieService.getHome()
-      .then((r) => setHeroMovies(parseItems(r).filter((m) => m.thumb_url)))
+      .then((r) => { if (!cancelled) setHeroMovies(parseItems(r).filter((m) => m.thumb_url || m.poster_url)); })
       .catch(() => {})
-      .finally(() => done("hero"));
-
-    /* Phim mới cập nhật */
-    movieService.getNewMovies({ page: 1 })
-      .then((r) => setNewMovies(parseItems(r)))
-      .catch(() => {})
-      .finally(() => done("new"));
+      .finally(() => { if (!cancelled) done("hero"); });
 
     /* Phim bộ */
     movieService.getSeriesMovies({ page: 1 })
-      .then((r) => setSeriesMovies(parseItems(r)))
+      .then((r) => { if (!cancelled) setSeriesMovies(parseItems(r)); })
       .catch(() => {})
-      .finally(() => done("series"));
+      .finally(() => { if (!cancelled) done("series"); });
 
     /* Phim lẻ */
     movieService.getSingleMovies({ page: 1 })
-      .then((r) => setSingleMovies(parseItems(r)))
+      .then((r) => { if (!cancelled) setSingleMovies(parseItems(r)); })
       .catch(() => {})
-      .finally(() => done("single"));
+      .finally(() => { if (!cancelled) done("single"); });
 
     /* Phim chiếu rạp */
     const theaterLimit = isMobile ? 8 : 24;
     movieService.getTheaterMovies({ page: 1, limit: theaterLimit })
-      .then((r) => setTheaterMovies(parseItems(r)))
+      .then((r) => { if (!cancelled) setTheaterMovies(parseItems(r)); })
       .catch(() => {})
-      .finally(() => done("theater"));
+      .finally(() => { if (!cancelled) done("theater"); });
 
     /* Sắp chiếu */
     movieService.getUpcomingMovies({ page: 1 })
-      .then((r) => setUpcomingMovies(parseItems(r)))
+      .then((r) => { if (!cancelled) setUpcomingMovies(parseItems(r)); })
       .catch(() => {})
-      .finally(() => done("upcoming"));
+      .finally(() => { if (!cancelled) done("upcoming"); });
+
+    return () => { cancelled = true; };
+  }, [done, isMobile, t.header?.home]);
+
+  // Observe sentinel to lazy-load below-the-fold rows
+  useEffect(() => {
+    if (lowerVisible) return;
+    const el = lowerSentinelRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setLowerVisible(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setLowerVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '400px 0px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [lowerVisible]);
+
+  // Below-the-fold sections: fetch only after sentinel approaches viewport
+  useEffect(() => {
+    if (!lowerVisible) return;
+    let cancelled = false;
+
+    /* Phim mới cập nhật */
+    movieService.getNewMovies({ page: 1 })
+      .then((r) => { if (!cancelled) setNewMovies(parseItems(r)); })
+      .catch(() => {})
+      .finally(() => { if (!cancelled) done("new"); });
 
     /* Lồng tiếng */
     movieService.getDubbedMovies({ page: 1 })
-      .then((r) => setDubbedMovies(parseItems(r)))
+      .then((r) => { if (!cancelled) setDubbedMovies(parseItems(r)); })
       .catch(() => {})
-      .finally(() => done("dubbed"));
+      .finally(() => { if (!cancelled) done("dubbed"); });
 
     /* Vietsub */
     movieService.getVietsubMovies({ page: 1 })
-      .then((r) => setVietsubMovies(parseItems(r)))
+      .then((r) => { if (!cancelled) setVietsubMovies(parseItems(r)); })
       .catch(() => {})
-      .finally(() => done("vietsub"));
+      .finally(() => { if (!cancelled) done("vietsub"); });
 
     /* Hàn Quốc */
     movieService.getKoreanMovies({ page: 1 })
-      .then((r) => setKoreanMovies(parseItems(r)))
+      .then((r) => { if (!cancelled) setKoreanMovies(parseItems(r)); })
       .catch(() => {})
-      .finally(() => done("korean"));
+      .finally(() => { if (!cancelled) done("korean"); });
 
     /* Trung Quốc */
     movieService.getChineseMovies({ page: 1 })
-      .then((r) => setChineseMovies(parseItems(r)))
+      .then((r) => { if (!cancelled) setChineseMovies(parseItems(r)); })
       .catch(() => {})
-      .finally(() => done("chinese"));
+      .finally(() => { if (!cancelled) done("chinese"); });
 
     /* Âu Mỹ */
     movieService.getWesternMovies({ page: 1 })
-      .then((r) => setWesternMovies(parseItems(r)))
+      .then((r) => { if (!cancelled) setWesternMovies(parseItems(r)); })
       .catch(() => {})
-      .finally(() => done("western"));
+      .finally(() => { if (!cancelled) done("western"); });
 
     /* Nhật Bản */
     movieService.getJapanMovies({ page: 1 })
-      .then((r) => setJapanMovies(parseItems(r)))
+      .then((r) => { if (!cancelled) setJapanMovies(parseItems(r)); })
       .catch(() => {})
-      .finally(() => done("japan"));
+      .finally(() => { if (!cancelled) done("japan"); });
 
     /* Việt Nam */
     movieService.getVietnamMovies({ page: 1 })
-      .then((r) => setVietnamMovies(parseItems(r)))
+      .then((r) => { if (!cancelled) setVietnamMovies(parseItems(r)); })
       .catch(() => {})
-      .finally(() => done("vietnam"));
-  }, []);
+      .finally(() => { if (!cancelled) done("vietnam"); });
+
+    return () => { cancelled = true; };
+  }, [lowerVisible, done]);
 
   return (
     <div style={{ background: "var(--bg-dark)", minHeight: "100vh" }}>
@@ -168,6 +204,8 @@ export default function HomePage() {
         seeAllLink={`${getPath('list')}/phim-le`}
         ranked
       />
+
+      <div ref={lowerSentinelRef} />
 
       {/* Phim Vietsub */}
       <SideLabelRow

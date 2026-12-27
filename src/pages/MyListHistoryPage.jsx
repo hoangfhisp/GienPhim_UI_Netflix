@@ -193,6 +193,10 @@ export default function MyListHistoryPage() {
     }
   }, [pageSize, targetSource]);
 
+  const [movieDetails, setMovieDetails] = useState({});
+  const [failedSlugs, setFailedSlugs] = useState({});
+  const fetchedSlugs = useRef(new Set());
+
   useEffect(() => {
     if (authLoading || !selectedProfile) return;
     historyReqIdRef.current += 1;
@@ -295,25 +299,35 @@ export default function MyListHistoryPage() {
   const currentItems = activeTab === "history" ? history : saved;
   const currentTotal = activeTab === "history" ? historyTotal : savedTotal;
 
-  const [movieDetails, setMovieDetails] = useState({});
-  const [failedSlugs, setFailedSlugs] = useState({});
-  const fetchedSlugs = useRef(new Set());
-
   const getItemKey = (item) => `${item?.source || targetSource}:${item?.slug || ""}`;
 
-  // Fetch movie details to get total episodes
+  // Fetch movie details to get total episodes (concurrency-limited to max 4)
   useEffect(() => {
     if (!currentItems || currentItems.length === 0) return;
     let cancelled = false;
     const pendingKeys = new Set();
     const slugsSet = fetchedSlugs.current;
 
-    currentItems.forEach(item => {
+    const queue = [];
+    currentItems.forEach((item) => {
       const cacheKey = getItemKey(item);
       if (item.slug && !slugsSet.has(cacheKey)) {
         slugsSet.add(cacheKey);
         pendingKeys.add(cacheKey);
-        movieService.getMovieDetailBySource(item.slug, item.source || targetSource).then(res => {
+        queue.push({ item, cacheKey });
+      }
+    });
+
+    if (queue.length === 0) return;
+
+    const CONCURRENCY = 4;
+    let cursor = 0;
+
+    const runWorker = async () => {
+      while (cursor < queue.length && !cancelled) {
+        const { item, cacheKey } = queue[cursor++];
+        try {
+          const res = await movieService.getMovieDetailBySource(item.slug, item.source || targetSource);
           pendingKeys.delete(cacheKey);
           if (cancelled) return;
           const detail = res?.movie ? { ...res.movie, episodes: res.episodes } : (res?.data?.item || res);
@@ -322,14 +336,17 @@ export default function MyListHistoryPage() {
           } else {
             setFailedSlugs(prev => ({ ...prev, [cacheKey]: true }));
           }
-        }).catch(err => {
+        } catch (err) {
           pendingKeys.delete(cacheKey);
           if (cancelled) return;
           console.error("Failed to fetch detail for", item.slug, err);
           setFailedSlugs(prev => ({ ...prev, [cacheKey]: true }));
-        });
+        }
       }
-    });
+    };
+
+    const workers = Array.from({ length: Math.min(CONCURRENCY, queue.length) }, () => runWorker());
+    Promise.all(workers);
 
     return () => {
       cancelled = true;
@@ -494,7 +511,7 @@ export default function MyListHistoryPage() {
                 const displayName = detail?.name || item.name || formatSlugToTitle(item.slug);
                 const searchKeyword = detail?.name || item.name || item.slug.replace(/-/g, " ");
                 const searchHref = `${getPath("search")}?keyword=${encodeURIComponent(searchKeyword)}`;
-                const rawSrc = detail?.thumb_url || detail?.poster_url || item.thumb_url || item.poster_url;
+                const rawSrc = detail?.poster_url || detail?.thumb_url || item.poster_url || item.thumb_url;
                 const resolvedImg = rawSrc ? imgUrl(rawSrc) : "";
                 const itemSource = item.source || detail?.provider || targetSource;
                 const parsedEpServer = Number(item.episode?.server);

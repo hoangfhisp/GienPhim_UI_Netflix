@@ -71,8 +71,8 @@ export default function SpotlightSection({ title, items = [], seeAllLink, loadin
   const imdb      = movie?.imdb?.vote_average;
   const tmdb      = movie?.tmdb?.vote_average;
 
-  /* poster_url for blurred bg, fallback to thumb_url */
-  const bgSrc = imgUrl(movie?.poster_url || movie?.thumb_url);
+  /* thumb_url for blurred 16:9 bg, fallback to poster_url */
+  const bgSrc = imgUrl(movie?.thumb_url || movie?.poster_url);
 
   return (
     <div className="spotlight-section">
@@ -169,7 +169,7 @@ export default function SpotlightSection({ title, items = [], seeAllLink, loadin
                 key={m._id}
                 wrapperClassName={`spotlight-section__thumb${i === activeIdx ? ' active' : ''}`}
                 className="spotlight-section__thumb-img"
-                src={imgUrl(m.thumb_url)}
+                src={m.poster_url || m.thumb_url}
                 alt={m.name}
                 title={m.name}
                 role="button"

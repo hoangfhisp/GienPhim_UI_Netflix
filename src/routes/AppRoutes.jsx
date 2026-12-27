@@ -1,27 +1,29 @@
+import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { PATHS, getPath } from '@/utils/lang';
 import MainLayout from '@/components/MainLayout/MainLayout';
-import HomePage from '@/pages/HomePage';
-import SeriesPage from '@/pages/SeriesPage';
-import MoviesPage from '@/pages/MoviesPage';
-import NewReleasesPage from '@/pages/NewReleasesPage';
-import AnimationPage from '@/pages/AnimationPage';
-import VietnameseMoviesPage from '@/pages/VietnameseMoviesPage';
-import BrowsePage from '@/pages/BrowsePage';
-import MovieDetailPage from '@/pages/MovieDetailPage';
-import WatchPage from '@/pages/WatchPage';
-import AboutPage from '@/pages/AboutPage';
-import TermsPage from '@/pages/TermsPage';
-import PolicyPage from '@/pages/PolicyPage';
-import FaqPage         from '@/pages/FaqPage';
-import ContactPage     from '@/pages/ContactPage';
-import NotFoundPage    from '@/pages/NotFoundPage';
-import SupportLayout   from '@/components/SupportLayout/SupportLayout';
-import AuthPage        from '@/pages/AuthPage';
-import ProfilesPage    from '@/pages/ProfilesPage';
-import MyListHistoryPage from '@/pages/MyListHistoryPage';
-import ModeratorPage from '@/pages/ModeratorPage';
-import MyTicketsPage from '@/pages/MyTicketsPage';
+
+const HomePage = lazy(() => import('@/pages/HomePage'));
+const SeriesPage = lazy(() => import('@/pages/SeriesPage'));
+const MoviesPage = lazy(() => import('@/pages/MoviesPage'));
+const NewReleasesPage = lazy(() => import('@/pages/NewReleasesPage'));
+const AnimationPage = lazy(() => import('@/pages/AnimationPage'));
+const VietnameseMoviesPage = lazy(() => import('@/pages/VietnameseMoviesPage'));
+const BrowsePage = lazy(() => import('@/pages/BrowsePage'));
+const MovieDetailPage = lazy(() => import('@/pages/MovieDetailPage'));
+const WatchPage = lazy(() => import('@/pages/WatchPage'));
+const AboutPage = lazy(() => import('@/pages/AboutPage'));
+const TermsPage = lazy(() => import('@/pages/TermsPage'));
+const PolicyPage = lazy(() => import('@/pages/PolicyPage'));
+const FaqPage = lazy(() => import('@/pages/FaqPage'));
+const ContactPage = lazy(() => import('@/pages/ContactPage'));
+const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
+const SupportLayout = lazy(() => import('@/components/SupportLayout/SupportLayout'));
+const AuthPage = lazy(() => import('@/pages/AuthPage'));
+const ProfilesPage = lazy(() => import('@/pages/ProfilesPage'));
+const MyListHistoryPage = lazy(() => import('@/pages/MyListHistoryPage'));
+const ModeratorPage = lazy(() => import('@/pages/ModeratorPage'));
+const MyTicketsPage = lazy(() => import('@/pages/MyTicketsPage'));
 
 const renderDualRoute = (pathKey, element, suffix = '') => {
   const routes = [<Route key={`${pathKey}-en`} path={PATHS[pathKey].en + suffix} element={element} />];
@@ -31,9 +33,12 @@ const renderDualRoute = (pathKey, element, suffix = '') => {
   return routes;
 };
 
+const RouteFallback = () => <div style={{ minHeight: '100vh', background: 'var(--bg-dark)' }} />;
+
 export default function AppRoutes() {
   return (
-    <Routes>
+    <Suspense fallback={<RouteFallback />}>
+      <Routes>
       <Route path="/" element={<Navigate to={getPath('home')} replace />} />
       {renderDualRoute('login', <AuthPage initialView="LOGIN" />)}
       {renderDualRoute('register', <AuthPage initialView="REGISTER" />)}
@@ -84,6 +89,7 @@ export default function AppRoutes() {
 
       {/* Xem phim – có header riêng, không dùng MainLayout */}
       {renderDualRoute('watch', <WatchPage />, "/:slug")}
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 }

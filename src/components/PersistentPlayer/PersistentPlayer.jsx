@@ -7,12 +7,13 @@
  *  - Khi transitioning (slot chưa đo), container trốn offscreen (không return null)
  *  - => iframe không bao giờ unmount sau hasStarted=true
  */
-import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
+import { useEffect, useRef, useState, useCallback, useMemo, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { usePiP } from '@/contexts/PiPContext';
 import { getPath, useLang } from '@/utils/lang';
-import ArtplayerPlayer from '@/components/Artplayer/Artplayer';
 import './PersistentPlayer.css';
+
+const ArtplayerPlayer = lazy(() => import('@/components/Artplayer/Artplayer'));
 
 const CloseIcon = () => (
   <svg viewBox="0 0 24 24" width="16" height="16" fill="none"
@@ -46,8 +47,6 @@ export default function PersistentPlayer() {
   const [pipVisible, setPipVisible] = useState(false);
   const containerRef = useRef(null);
   const dragRef = useRef({});
-
-  const isMobile = useMemo(() => /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || window.innerWidth <= 1024, []);
 
   const useArtplayer = !!video.m3u8Url;
 
@@ -141,7 +140,7 @@ export default function PersistentPlayer() {
     };
     document.addEventListener('mousemove', onMove);
     document.addEventListener('mouseup', onUp);
-  }, [isPiP]);
+  }, [effectiveIsPiP]);
 
   /* ── Drag touch ── */
   const onTouchStart = useCallback((e) => {
@@ -150,7 +149,7 @@ export default function PersistentPlayer() {
     const rect = containerRef.current.getBoundingClientRect();
     dragRef.current = { sx: t.clientX, sy: t.clientY, px: rect.left, py: rect.top };
     setIsDragging(true);
-  }, [isPiP]);
+  }, [effectiveIsPiP]);
 
   const onTouchMove = useCallback((e) => {
     if (!isDragging) return;
@@ -302,12 +301,14 @@ export default function PersistentPlayer() {
       <div key="pp-screen" className="pp-screen" style={screenStyle}>
         {hasStarted && (
           useArtplayer ? (
-            <ArtplayerPlayer
-              key={video.m3u8Url}
-              url={video.m3u8Url}
-              movieSlug={video.movieSlug}
-              epSlug={video.epSlug}
-            />
+            <Suspense fallback={null}>
+              <ArtplayerPlayer
+                key={video.m3u8Url}
+                url={video.m3u8Url}
+                movieSlug={video.movieSlug}
+                epSlug={video.epSlug}
+              />
+            </Suspense>
           ) : (
             <iframe
               key={iframeSrc}

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import movieService, { imgUrl } from "@/services/movieService";
+import movieService from "@/services/movieService";
 import ImageWithFallback from "@/components/ImageWithFallback/ImageWithFallback";
 import "./FranchiseSection.css";
 import { getPath, useLang } from "@/utils/lang";
@@ -32,7 +32,7 @@ export default function FranchiseSection({ franchise }) {
     // Crossfade background: mờ → đổi ảnh → hiện
     setBgVisible(false);
     const bgTimer = setTimeout(() => {
-      setBgSrc(imgUrl(activeMovie.poster_url || activeMovie.thumb_url));
+      setBgSrc(activeMovie.thumb_url || activeMovie.poster_url || '');
       setBgVisible(true);
     }, 250);
 
@@ -72,8 +72,8 @@ export default function FranchiseSection({ franchise }) {
           {/* Background crossfade */}
           <div className="franchise-section__bg">
             <ImageWithFallback
-              key={bgSrc || movie.poster_url || movie.thumb_url}
-              src={bgSrc || imgUrl(movie.poster_url || movie.thumb_url)}
+              key={bgSrc || movie.thumb_url || movie.poster_url}
+              src={bgSrc || movie.thumb_url || movie.poster_url}
               alt="bg"
               className={bgVisible ? 'visible' : ''}
               wrapperClassName="franchise-section__bg-wrap"
@@ -157,7 +157,7 @@ export default function FranchiseSection({ franchise }) {
                       }}
                     >
                       <ImageWithFallback 
-                        src={imgUrl(m.thumb_url)} 
+                        src={m.poster_url || m.thumb_url} 
                         alt={m.name} 
                         className="fs-card__img"
                       />

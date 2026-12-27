@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { imgUrl, getMovieImages } from '@/services/movieService';
+import { getMovieImages } from '@/services/movieService';
 import ImageWithFallback from '@/components/ImageWithFallback/ImageWithFallback';
 import './HeroBanner.css';
 import { getPath, useLang } from '@/utils/lang';
@@ -45,6 +45,31 @@ const ClockSvg = () => (
 const AUTO_INTERVAL = 8000;
 
 /**
+ * Chọn backdrop tốt nhất từ danh sách ảnh TMDB:
+ * 1. Ưu tiên ảnh không có chữ (!iso_639_1)
+ * 2. Chọn ảnh có độ phân giải (width) cao nhất
+ */
+const pickBestBackdrop = (images = []) => {
+  const candidates = images.filter(img => img.type === 'backdrop' && img.file_path);
+  if (!candidates.length) return null;
+
+  const clean = candidates.filter(img => !img.iso_639_1);
+  const pool = clean.length > 0 ? clean : candidates;
+
+  return pool.reduce((best, cur) =>
+    (cur.width || 0) > (best.width || 0) ? cur : best
+  );
+};
+
+/** Chọn kích thước TMDB phù hợp với viewport để tránh tải ảnh 4K trên màn hình nhỏ */
+const getBackdropBaseUrl = (sizes = {}) => {
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1920;
+  if (vw <= 768) return sizes.w780 || sizes.w1280 || sizes.original || 'https://image.tmdb.org/t/p/w780';
+  if (vw <= 1280) return sizes.w1280 || sizes.original || 'https://image.tmdb.org/t/p/w1280';
+  return sizes.original || sizes.w1280 || 'https://image.tmdb.org/t/p/w1280';
+};
+
+/**
  * HeroBanner
  * Props:
  *   movies  {Array}   – list (max 8 shown)
@@ -52,35 +77,55 @@ const AUTO_INTERVAL = 8000;
  */
 export default function HeroBanner({ movies = [], loading = false }) {
   const { t } = useLang();
-  const items = movies.slice(0, 8);
+  const items = useMemo(() => movies.slice(0, 8), [movies]);
   const [activeIdx, setActiveIdx] = useState(0);
   const [backdropCache, setBackdropCache] = useState({});
+  const fetchedSlugsRef = useRef(new Set());
+  const isMountedRef = useRef(true);
   const timerRef = useRef(null);
   const thumbsRef = useRef(null);
   const touchRef = useRef({ startX: 0, startY: 0, deltaX: 0, isHorizontal: false, ignore: false });
 
-  // Fetch hình ảnh bổ sung nếu thiếu hình ngang hoặc trên Desktop
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => { isMountedRef.current = false; };
+  }, []);
+
+  // Progressive prefetch: chỉ gọi getMovieImages cho slide hiện tại và slide kế tiếp
   useEffect(() => {
     if (!items.length) return;
 
-    items.forEach(movie => {
-      if (backdropCache[movie.slug]) return;
+    const indices = items.length > 1
+      ? [activeIdx, (activeIdx + 1) % items.length]
+      : [activeIdx];
 
-      // Gọi API cho mọi phim trong Hero Banner để đảm bảo chất lượng hình ảnh tốt nhất
+    indices.forEach(idx => {
+      const movie = items[idx];
+      if (!movie?.slug || fetchedSlugsRef.current.has(movie.slug)) return;
+      fetchedSlugsRef.current.add(movie.slug);
+
       getMovieImages(movie.slug)
         .then(res => {
-          if (res.success && res.data?.images) {
-            const backdrop = res.data.images.find(img => img.type === 'backdrop');
+          if (!isMountedRef.current) return;
+          if (res?.success && res.data?.images) {
+            const backdrop = pickBestBackdrop(res.data.images);
             if (backdrop) {
-              const baseUrl = res.data.image_sizes?.backdrop?.original || 'https://image.tmdb.org/t/p/original';
+              const baseUrl = getBackdropBaseUrl(res.data.image_sizes?.backdrop);
               const fullUrl = `${baseUrl}${backdrop.file_path}`;
-              setBackdropCache(prev => ({ ...prev, [movie.slug]: fullUrl }));
+              // Preload ảnh HD trước khi cập nhật state để tránh nháy skeleton khi nâng cấp ảnh
+              const preloader = new Image();
+              preloader.onload = () => {
+                if (isMountedRef.current) {
+                  setBackdropCache(prev => ({ ...prev, [movie.slug]: fullUrl }));
+                }
+              };
+              preloader.src = fullUrl;
             }
           }
         })
-        .catch(err => console.error("Lỗi lấy ảnh TMDB:", err));
+        .catch(() => {});
     });
-  }, [items, backdropCache]);
+  }, [items, activeIdx]);
 
   const goTo = useCallback((idx) => {
     setActiveIdx(idx);
@@ -297,7 +342,7 @@ export default function HeroBanner({ movies = [], loading = false }) {
             onClick={(e) => { goTo(i); e.currentTarget.blur(); }}
           >
             <ImageWithFallback
-              src={(m.thumb_url && m.thumb_url !== '/placeholder.jpg') ? m.thumb_url : (m.poster_url || '/placeholder.jpg')}
+              src={(m.poster_url && m.poster_url !== '/placeholder.jpg') ? m.poster_url : (m.thumb_url || '/placeholder.jpg')}
               alt={m.name}
               className="hero__thumb-img"
             />

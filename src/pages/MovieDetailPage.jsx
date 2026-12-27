@@ -3,8 +3,7 @@ import { useParams, Link, useNavigate, Navigate } from 'react-router-dom';
 import movieService, {
   parseItems, imgUrl, getYouTubeEmbed,
 } from '@/services/movieService';
-import { movieApi } from '@/services/movieApi';
-import { useAuth } from '@/contexts/AuthContext';
+import { useFavorite } from '@/hooks/useFavorite';
 import MovieRow from '@/components/MovieRow/MovieRow';
 import EpisodeList from '@/components/EpisodeList/EpisodeList';
 import ImageWithFallback from '@/components/ImageWithFallback/ImageWithFallback';
@@ -60,45 +59,17 @@ export default function MovieDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
 
-  const handleSaveMovie = async () => {
-    if (!isAuthenticated || !selectedProfile) {
-      navigate(getPath('login'));
-      return;
-    }
-
-    setSaveLoading(true);
-    try {
-      if (isSaved) {
-        await movieApi.removeFavorite(favoriteId || slug);
-        setIsSaved(false);
-        setFavoriteId(null);
-      } else {
-        const res = await movieApi.addFavorite(slug, movie?.provider);
-        setIsSaved(true);
-        if (res.data.data?.id) setFavoriteId(res.data.data.id);
-      }
-    } catch (err) {
-      console.error('Lỗi khi lưu/bỏ lưu phim:', err);
-    } finally {
-      setSaveLoading(false);
-    }
-  };
-
   const [movie, setMovie] = useState(null);
   const [breadcrumb, setBreadcrumb] = useState([]);
   const [images, setImages] = useState([]);
   const [cast, setCast] = useState([]);
 
-  const [isSaved, setIsSaved] = useState(false);
-  const [saveLoading, setSaveLoading] = useState(false);
-  const [favoriteId, setFavoriteId] = useState(null);
-
-  const { isAuthenticated, selectedProfile } = useAuth();
+  const { isSaved, saveLoading, handleSaveMovie } = useFavorite(slug, movie?.provider);
   const [profileBaseUrl, setProfileBaseUrl] = useState('');
   const [kwRelated, setKwRelated] = useState([]);
   const [catRelated, setCatRelated] = useState([]);
   const [countryRelated, setCountryRelated] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loadedSlug, setLoadedSlug] = useState(null);
   const [tab, setTab] = useState('info');
   const [lightbox, setLightbox] = useState(null);
   const [descExpanded, setDescExpanded] = useState(false);
@@ -121,134 +92,184 @@ export default function MovieDetailPage() {
   }, [tab, images, updateScrollButtons]);
 
   useEffect(() => {
+    let cancelled = false;
+    let relatedTimer = null;
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    setTimeout(() => {
-      setLoading(true);
-      setTab('info');
-      setDescExpanded(false);
-    }, 0);
 
     movieService.getMovieDetail(slug)
       .then(r => {
+        if (cancelled) return;
         const item = r?.movie ? { ...r.movie, episodes: r.episodes } : (r?.data?.item || r?.data);
         const bc = (r?.breadCrumb || r?.data?.breadCrumb) ?? [];
-        if (!item) return;
+        if (!item) {
+          setMovie(null);
+          setLoadedSlug(slug);
+          return;
+        }
+        setTab('info');
+        setDescExpanded(false);
+        setImages([]);
+        setCast([]);
+        setCatRelated([]);
+        setCountryRelated([]);
+        setKwRelated([]);
         setMovie(item);
         setBreadcrumb(bc);
+        setLoadedSlug(slug);
         document.title = `${item.name}${item.year ? ` (${item.year})` : ''} - GienPhim`;
 
-        const cat = item.category?.[0]?.slug;
-        if (cat) {
-          movieService.getByCategory(cat, { page: 1, limit: 16 })
-            .then(r2 => setCatRelated(parseItems(r2).filter(m => m.slug !== slug)))
+        relatedTimer = setTimeout(() => {
+          if (cancelled) return;
+          const cat = item.category?.[0]?.slug;
+          if (cat) {
+            movieService.getByCategory(cat, { page: 1, limit: 16 })
+              .then(r2 => { if (!cancelled) setCatRelated(parseItems(r2).filter(m => m.slug !== slug)); })
+              .catch(() => { });
+          }
+
+          const country = item.country?.[0]?.slug;
+          if (country) {
+            movieService.getByCountry(country, { page: 1, limit: 16 })
+              .then(rC => { if (!cancelled) setCountryRelated(parseItems(rC).filter(m => m.slug !== slug)); })
+              .catch(() => { });
+          }
+
+          movieService.getRelatedMoviesByKeywords(slug, slug)
+            .then(items => { if (!cancelled) setKwRelated(items); })
             .catch(() => { });
-        }
-
-        const country = item.country?.[0]?.slug;
-        if (country) {
-          movieService.getByCountry(country, { page: 1, limit: 16 })
-            .then(rC => setCountryRelated(parseItems(rC).filter(m => m.slug !== slug)))
-            .catch(() => { });
-        }
-
-        movieService.getRelatedMoviesByKeywords(slug, slug)
-          .then(items => setKwRelated(items))
-          .catch(() => { });
-
-        movieService.getMovieImages(slug)
-          .then(r3 => {
-            const data = r3?.data || r3 || {};
-            const sizes = data.image_sizes || {};
-
-            const backdropBase = sizes.backdrop?.w780 || sizes.backdrop?.w1280 || sizes.backdrop?.original || 'https://image.tmdb.org/t/p/w780';
-            const backdropFull = sizes.backdrop?.original || backdropBase;
-            const posterBase = sizes.poster?.w500 || sizes.poster?.w780 || sizes.poster?.original || 'https://image.tmdb.org/t/p/w500';
-            const posterFull = sizes.poster?.original || posterBase;
-
-            const rawList = data.images || data.items || [];
-            const formatted = rawList.map((img, idx) => {
-              const type = img.type || (img.aspect_ratio && img.aspect_ratio < 1 ? 'poster' : 'backdrop');
-              const fp = img.file_path || img.filename || img.src || '';
-              const isFull = fp.startsWith('http');
-
-              let src = fp;
-              let fullSrc = fp;
-
-              if (!isFull && fp) {
-                if (type === 'poster') {
-                  src = `${posterBase}${fp}`;
-                  fullSrc = `${posterFull}${fp}`;
-                } else {
-                  src = `${backdropBase}${fp}`;
-                  fullSrc = `${backdropFull}${fp}`;
-                }
-              }
-
-              return {
-                key: fp || idx,
-                type,
-                src,
-                fullSrc,
-                aspectRatio: img.aspect_ratio || (type === 'poster' ? 0.667 : 1.778),
-              };
-            });
-
-            // Trộn ảnh dọc (poster) và ảnh ngang (backdrop) xen kẽ tự nhiên
-            const backdrops = formatted.filter(img => img.type === 'backdrop');
-            const posters = formatted.filter(img => img.type === 'poster');
-
-            const mixed = [];
-            let bIdx = 0;
-            let pIdx = 0;
-
-            while (bIdx < backdrops.length || pIdx < posters.length) {
-              if (bIdx < backdrops.length) mixed.push(backdrops[bIdx++]);
-              if (bIdx < backdrops.length) mixed.push(backdrops[bIdx++]);
-              if (pIdx < posters.length) mixed.push(posters[pIdx++]);
-            }
-
-            setImages(mixed.length > 0 ? mixed : formatted);
-          })
-          .catch(() => { });
-
-        movieService.getMoviePeoples(slug)
-          .then(rP => {
-            if (rP.success && rP.data) {
-              setCast(rP.data.peoples || []);
-              setProfileBaseUrl(rP.data.profile_sizes?.original || 'https://image.tmdb.org/t/p/original');
-            }
-          })
-          .catch(() => { });
+        }, 250);
       })
-      .catch(() => { })
-      .finally(() => setLoading(false));
+      .catch(() => {
+        if (cancelled) return;
+        setMovie(null);
+        setLoadedSlug(slug);
+      });
+
+    return () => {
+      cancelled = true;
+      if (relatedTimer) clearTimeout(relatedTimer);
+    };
   }, [slug]);
 
   useEffect(() => {
-    if (!isAuthenticated || !selectedProfile || !slug || !movie?.provider) return;
-    movieApi.checkFavorite(slug, movie.provider)
-      .then((res) => {
-        if (res.data?.success && res.data?.data?.isFavorited) {
-          setIsSaved(true);
-          setFavoriteId(res.data.data.favoriteId || null);
-        } else {
-          setIsSaved(false);
-          setFavoriteId(null);
+    if (tab !== 'gallery' || !movie || images.length > 0) return;
+    let cancelled = false;
+
+    movieService.getMovieImages(slug)
+      .then(r3 => {
+        if (cancelled) return;
+        const data = r3?.data || r3 || {};
+        const sizes = data.image_sizes || {};
+
+        const backdropBase = sizes.backdrop?.w780 || sizes.backdrop?.w1280 || sizes.backdrop?.original || 'https://image.tmdb.org/t/p/w780';
+        const backdropFull = sizes.backdrop?.original || backdropBase;
+        const posterBase = sizes.poster?.w500 || sizes.poster?.w780 || sizes.poster?.original || 'https://image.tmdb.org/t/p/w500';
+        const posterFull = sizes.poster?.original || posterBase;
+
+        const rawList = data.images || data.items || [];
+        const formatted = rawList.map((img, idx) => {
+          const type = img.type || (img.aspect_ratio && img.aspect_ratio < 1 ? 'poster' : 'backdrop');
+          const fp = img.file_path || img.filename || img.src || '';
+          const isFull = fp.startsWith('http');
+
+          let src = fp;
+          let fullSrc = fp;
+
+          if (!isFull && fp) {
+            if (type === 'poster') {
+              src = `${posterBase}${fp}`;
+              fullSrc = `${posterFull}${fp}`;
+            } else {
+              src = `${backdropBase}${fp}`;
+              fullSrc = `${backdropFull}${fp}`;
+            }
+          }
+
+          return {
+            key: fp || idx,
+            type,
+            src,
+            fullSrc,
+            aspectRatio: img.aspect_ratio || (type === 'poster' ? 0.667 : 1.778),
+          };
+        });
+
+        // Trộn ảnh dọc (poster) và ảnh ngang (backdrop) xen kẽ tự nhiên
+        const backdrops = formatted.filter(img => img.type === 'backdrop');
+        const posters = formatted.filter(img => img.type === 'poster');
+
+        const mixed = [];
+        let bIdx = 0;
+        let pIdx = 0;
+
+        while (bIdx < backdrops.length || pIdx < posters.length) {
+          if (bIdx < backdrops.length) mixed.push(backdrops[bIdx++]);
+          if (bIdx < backdrops.length) mixed.push(backdrops[bIdx++]);
+          if (pIdx < posters.length) mixed.push(posters[pIdx++]);
+        }
+
+        setImages(mixed.length > 0 ? mixed : formatted);
+      })
+      .catch(() => { });
+
+    return () => { cancelled = true; };
+  }, [tab, slug, movie, images.length]);
+
+  useEffect(() => {
+    if (tab !== 'cast' || !movie || cast.length > 0) return;
+    let cancelled = false;
+
+    movieService.getMoviePeoples(slug)
+      .then(rP => {
+        if (cancelled) return;
+        if (rP.success && rP.data) {
+          setCast(rP.data.peoples || []);
+          setProfileBaseUrl(rP.data.profile_sizes?.original || 'https://image.tmdb.org/t/p/original');
         }
       })
-      .catch(() => {});
-  }, [isAuthenticated, selectedProfile, slug, movie?.provider]);
+      .catch(() => { });
 
-  if (loading) return (
+    return () => { cancelled = true; };
+  }, [tab, slug, movie, cast.length]);
+
+  const isLoading = loadedSlug !== slug;
+
+  if (isLoading) return (
     <div className="movie-detail">
       <div className="md-hero md-hero--skeleton">
-        <div className="skeleton" style={{ width: '100%', height: '100%', borderRadius: 0 }} />
+        <div className="md-breadcrumb">
+          <div className="skeleton" style={{ width: 220, height: 14, borderRadius: 4 }} />
+        </div>
+        <div className="md-hero__content">
+          <div className="md-hero__poster">
+            <div className="skeleton" style={{ width: '100%', height: '100%', borderRadius: 12 }} />
+          </div>
+          <div className="md-hero__info">
+            <div className="skeleton" style={{ width: '60%', maxWidth: 420, height: 40, borderRadius: 8, marginBottom: 12 }} />
+            <div className="skeleton" style={{ width: '35%', maxWidth: 240, height: 18, borderRadius: 6, marginBottom: 20 }} />
+            <div className="md-skeleton-lines">
+              <div className="skeleton" style={{ width: '100%', height: 14, borderRadius: 4 }} />
+              <div className="skeleton" style={{ width: '92%', height: 14, borderRadius: 4 }} />
+              <div className="skeleton" style={{ width: '74%', height: 14, borderRadius: 4 }} />
+            </div>
+            <div className="md-skeleton-actions">
+              <div className="skeleton" style={{ width: 140, height: 44, borderRadius: 8 }} />
+              <div className="skeleton" style={{ width: 110, height: 44, borderRadius: 8 }} />
+            </div>
+          </div>
+        </div>
       </div>
       <div className="md-body">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 32 }}>
-          <div className="skeleton" style={{ width: 280, height: 36 }} />
-          <div className="skeleton" style={{ width: 200, height: 20 }} />
-          <div className="skeleton" style={{ width: '70%', height: 64 }} />
+        <div className="md-skeleton-tabs">
+          <div className="skeleton" style={{ width: 92, height: 34, borderRadius: 20 }} />
+          <div className="skeleton" style={{ width: 92, height: 34, borderRadius: 20 }} />
+          <div className="skeleton" style={{ width: 92, height: 34, borderRadius: 20 }} />
+          <div className="skeleton" style={{ width: 92, height: 34, borderRadius: 20 }} />
+        </div>
+        <div className="md-skeleton-lines" style={{ paddingTop: 24, maxWidth: 680 }}>
+          <div className="skeleton" style={{ width: '80%', height: 18, borderRadius: 6 }} />
+          <div className="skeleton" style={{ width: '65%', height: 18, borderRadius: 6 }} />
+          <div className="skeleton" style={{ width: '72%', height: 18, borderRadius: 6 }} />
         </div>
       </div>
     </div>
@@ -265,9 +286,9 @@ export default function MovieDetailPage() {
   const sourceQuery = movie.provider ? `&source=${encodeURIComponent(movie.provider)}` : '';
   const watchUrl = firstEp ? `${getPath('watch')}/${slug}?ep=${firstEp.slug}&server=0${sourceQuery}` : null;
 
-  const backdrop = imgUrl(movie.poster_url || movie.thumb_url);
-  const verticalImg = imgUrl(movie.thumb_url || movie.poster_url);
-  const horizontalImg = imgUrl(movie.poster_url || movie.thumb_url);
+  const backdrop = imgUrl(movie.thumb_url || movie.poster_url);
+  const verticalImg = imgUrl(movie.poster_url || movie.thumb_url);
+  const horizontalImg = imgUrl(movie.thumb_url || movie.poster_url);
 
   const imdbScore = movie.imdb?.vote_average;
   const tmdbScore = movie.tmdb?.vote_average;
@@ -536,8 +557,8 @@ export default function MovieDetailPage() {
                   const displayList = images.length > 0
                     ? images
                     : [
-                        movie.poster_url ? { type: 'backdrop', src: imgUrl(movie.poster_url), fullSrc: imgUrl(movie.poster_url), key: 'bd', aspectRatio: 1.778 } : null,
-                        movie.thumb_url ? { type: 'poster', src: imgUrl(movie.thumb_url), fullSrc: imgUrl(movie.thumb_url), key: 'po', aspectRatio: 0.667 } : null
+                        movie.thumb_url ? { type: 'backdrop', src: imgUrl(movie.thumb_url), fullSrc: imgUrl(movie.thumb_url), key: 'bd', aspectRatio: 1.778 } : null,
+                        movie.poster_url ? { type: 'poster', src: imgUrl(movie.poster_url), fullSrc: imgUrl(movie.poster_url), key: 'po', aspectRatio: 0.667 } : null
                       ].filter(Boolean);
 
                   if (!displayList.length) {

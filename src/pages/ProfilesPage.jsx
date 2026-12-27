@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import posterCinema from '@/assets/poster_cinema.png';
+import posterCinema from '@/assets/poster_cinema.webp';
 import { useNavigate } from 'react-router-dom';
 import { profileApi } from '@/services/profileApi';
 import { useAuth } from '@/contexts/AuthContext';

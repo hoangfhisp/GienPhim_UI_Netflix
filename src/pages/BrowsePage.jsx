@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useParams, useSearchParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, useSearchParams, Link } from 'react-router-dom';
 import movieService, {
-  parseItems, parsePagination, imgUrl,
+  parseItems, parsePagination,
 } from '@/services/movieService';
 import Pagination from '@/components/Pagination/Pagination';
 import ImageWithFallback from '@/components/ImageWithFallback/ImageWithFallback';
@@ -23,20 +23,6 @@ const FilterIcon = () => (
 
 /* ─────────────── STATIC DATA ─────────────── */
 const YEARS = Array.from({ length: 20 }, (_, i) => new Date().getFullYear() - i);
-
-const SORT_OPTIONS = [
-  { value: 'modified.time', label: 'M\u1edbi c\u1eadp nh\u1eadt' },
-  { value: 'year', label: 'Năm phát hành' },
-  { value: '_id', label: 'Mới thêm' },
-];
-
-const TYPE_OPTIONS = [
-  { value: '', label: 'Tất cả loại' },
-  { value: 'series', label: 'Phim Bộ' },
-  { value: 'single', label: 'Phim Lẻ' },
-  { value: 'hoathinh', label: 'Hoạt Hình' },
-  { value: 'tvshows', label: 'TV Shows' },
-];
 
 const SLUG_LABELS = {
   'phim-moi': 'Phim Mới Cập Nhật',
@@ -124,7 +110,6 @@ export default function BrowsePage({ type = 'list' }) {
   ];
   const { slug } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const navigate = useNavigate();
 
   /* ── URL-driven filter state ── */
   const page = parseInt(searchParams.get('page') || '1', 10);
@@ -158,8 +143,10 @@ export default function BrowsePage({ type = 'list' }) {
 
   /* ── Fetch movies ── */
   const keywordParam = searchParams.get('keyword') || '';
+  const reqIdRef = useRef(0);
 
   const fetchData = useCallback(async (pg) => {
+    const reqId = ++reqIdRef.current;
     setLoading(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     try {
@@ -192,6 +179,8 @@ export default function BrowsePage({ type = 'list' }) {
       else if (type === 'country') res = await movieService.getByCountry(slug, opts);
       else if (type === 'year') res = await movieService.getByYear(slug, opts);
 
+      if (reqId !== reqIdRef.current) return;
+
       setItems(parseItems(res));
       const pg2 = parsePagination(res);
       const totalPages = Math.ceil(
@@ -200,26 +189,25 @@ export default function BrowsePage({ type = 'list' }) {
       setPagination({ ...pg2, totalPages });
 
       /* Title */
-      let t_title = '';
-      if (type === 'search') {
-        t_title = `${t.browse.searchResult}: ${keywordParam}`;
-      } else {
-        t_title =
-          res?.titlePage ||
-          res?.data?.titlePage ||
-          res?.data?.params?.type_slug?.text ||
-          res?.data?.type_name ||
-          t.browse.slugLabels[slug] ||
-          SLUG_LABELS[slug] ||
-          slug?.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) || '';
-      }
+      const t_title = type === 'search'
+        ? ''
+        : (
+            res?.titlePage ||
+            res?.data?.titlePage ||
+            res?.data?.params?.type_slug?.text ||
+            res?.data?.type_name ||
+            ''
+          );
       setTitle(t_title);
     } catch (e) {
+      if (reqId !== reqIdRef.current) return;
       console.warn('[BrowsePage]', e);
     } finally {
-      setLoading(false);
+      if (reqId === reqIdRef.current) {
+        setLoading(false);
+      }
     }
-  }, [slug, type, sortField, sortType, yearFilter, catFilter, ctrFilter, langFilter, typeFilter, keywordParam, t]);
+  }, [slug, type, sortField, sortType, yearFilter, catFilter, ctrFilter, langFilter, typeFilter, keywordParam]);
 
   useEffect(() => {
     fetchData(page);
@@ -258,9 +246,14 @@ export default function BrowsePage({ type = 'list' }) {
   const showLangFilter = !(type === 'list' && FIXED_LANG_SLUGS.includes(slug));
 
   const resolvedTitle =
+    (type === 'search' ? `${t.browse.searchResult}: ${keywordParam}` : '') ||
     (type === 'category' && categories.find(c => c.slug === slug)?.name) ||
     (type === 'country' && countries.find(c => c.slug === slug)?.name) ||
-    title;
+    title ||
+    t.browse.slugLabels[slug] ||
+    SLUG_LABELS[slug] ||
+    slug?.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) ||
+    '';
 
   useEffect(() => {
     document.title = `${resolvedTitle ? resolvedTitle + ' - ' : ''}GienPhim`;
@@ -397,8 +390,8 @@ export default function BrowsePage({ type = 'list' }) {
               <div className="browse-card__img-wrap">
                 <ImageWithFallback
                   className="browse-card__img"
-                  src={imgUrl(m.thumb_url ?? m.poster_url)}
-                  fallback={imgUrl(m.thumb_url)}
+                  src={m.poster_url || m.thumb_url}
+                  fallback={m.thumb_url || m.poster_url}
                   alt={m.name}
                 />
                 {m.quality && <span className="browse-card__quality">{m.quality}</span>}

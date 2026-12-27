@@ -7,11 +7,27 @@ const CDN_IMAGE = ENV.OPHIM_CDN_IMAGE;
 /** Helper ghép URL ảnh cho OPhim */
 const imgUrl = (path) => buildImgUrl(path, CDN_IMAGE);
 
-/** Fetch wrapper cho OPhim */
-const get = async (path) => {
-  const res = await fetch(`${BASE_URL}${path}`);
-  if (!res.ok) throw new Error(`[OPhim] ${res.status} ${path}`);
-  return res.json();
+/** Fetch wrapper cho OPhim (tự retry 1 lần sau 400ms nếu gặp 429, 502+ hoặc lỗi mạng) */
+const get = async (path, retries = 1) => {
+  try {
+    const res = await fetch(`${BASE_URL}${path}`);
+    if ((res.status === 429 || res.status >= 502) && retries > 0) {
+      await new Promise((r) => setTimeout(r, 400));
+      return get(path, retries - 1);
+    }
+    if (!res.ok) {
+      const err = new Error(`[OPhim] ${res.status} ${path}`);
+      err.status = res.status;
+      throw err;
+    }
+    return res.json();
+  } catch (err) {
+    if (err instanceof TypeError && retries > 0) {
+      await new Promise((r) => setTimeout(r, 400));
+      return get(path, retries - 1);
+    }
+    throw err;
+  }
 };
 
 /**
@@ -19,8 +35,10 @@ const get = async (path) => {
  */
 export const normalizeOphimMovie = (movie) => {
   if (!movie) return null;
-  const finalThumb = movie.thumb_url ? imgUrl(movie.thumb_url) : (movie.poster_url ? imgUrl(movie.poster_url) : '/placeholder.jpg');
-  const finalPoster = movie.poster_url ? imgUrl(movie.poster_url) : (movie.thumb_url ? imgUrl(movie.thumb_url) : '/placeholder.jpg');
+  // OPhim returns vertical portrait in thumb_url and horizontal landscape in poster_url;
+  // normalize to canonical schema: poster_url = vertical 2:3, thumb_url = horizontal 16:9
+  const finalPoster = movie.thumb_url ? imgUrl(movie.thumb_url) : (movie.poster_url ? imgUrl(movie.poster_url) : '/placeholder.jpg');
+  const finalThumb = movie.poster_url ? imgUrl(movie.poster_url) : (movie.thumb_url ? imgUrl(movie.thumb_url) : '/placeholder.jpg');
 
   return {
     ...movie,
@@ -291,7 +309,9 @@ export const ophimProvider = {
   getMovieDetail: async (slug) => {
     const res = await get(`/v1/api/phim/${slug}`);
     if (!res || res.status === 'error' || !res.movie) {
-      throw new Error(`[OPhim] Movie not found: ${slug}`);
+      const err = new Error(`[OPhim] Movie not found: ${slug}`);
+      err.status = 404;
+      throw err;
     }
     return {
       movie: normalizeOphimMovie(res.movie),

@@ -5,6 +5,7 @@ import SideLabelRow from '@/components/SideLabelRow/SideLabelRow';
 import SpotlightSection from '@/components/SpotlightSection/SpotlightSection';
 import movieService, { parseItems } from '@/services/movieService';
 import { useLang, getPath } from '@/utils/lang';
+import { buildSectionState } from '@/utils/sectionUtils';
 
 export default function SeriesPage() {
   const { t } = useLang();
@@ -23,14 +24,6 @@ export default function SeriesPage() {
   });
   const done = (key) => setLoading(p => ({ ...p, [key]: false }));
 
-  const buildSectionState = (res, fallbackTitleKey) => {
-    const items = parseItems(res);
-    const routeType = res?.routeType || 'list';
-    const seeAllLink = res?.seeAllPath ? `${getPath(routeType)}${res.seeAllPath}` : '';
-    const title = (res?.titleKey && t.sections[res.titleKey]) || (fallbackTitleKey && t.sections[fallbackTitleKey]) || '';
-    return { items, seeAllLink, title };
-  };
-
   useEffect(() => {
     document.title = `${t.header.series || 'Phim Bộ'} - GienPhim`;
 
@@ -38,41 +31,41 @@ export default function SeriesPage() {
       .then(r => {
         const items = parseItems(r);
         setPhimBo(items);
-        setFeatured(items.filter(m => m.thumb_url));
+        setFeatured(items.filter(m => m.thumb_url || m.poster_url));
       })
       .catch(() => { })
       .finally(() => { done('phimBo'); done('featured'); });
 
     movieService.getOngoingSeries({ page: 1 })
-      .then(r => setDangChieu(buildSectionState(r, 'ongoingSeries')))
+      .then(r => setDangChieu(buildSectionState(r, 'ongoingSeries', t)))
       .catch(() => { })
       .finally(() => done('dangChieu'));
 
     movieService.getCompletedSeries({ page: 1 })
-      .then(r => setHoanThanh(buildSectionState(r, 'completedSeries')))
+      .then(r => setHoanThanh(buildSectionState(r, 'completedSeries', t)))
       .catch(() => { })
       .finally(() => done('hoanThanh'));
 
     movieService.getKoreanSeries({ page: 1 })
-      .then(r => setKorean(buildSectionState(r, 'koreanSeries')))
+      .then(r => setKorean(buildSectionState(r, 'koreanSeries', t)))
       .catch(() => { })
       .finally(() => done('korean'));
 
     movieService.getChineseSeries({ page: 1 })
-      .then(r => setChinese(buildSectionState(r, 'chineseSeries')))
+      .then(r => setChinese(buildSectionState(r, 'chineseSeries', t)))
       .catch(() => { })
       .finally(() => done('chinese'));
 
     movieService.getThaiSeries({ page: 1 })
-      .then(r => setThai(buildSectionState(r, 'thaiSeries')))
+      .then(r => setThai(buildSectionState(r, 'thaiSeries', t)))
       .catch(() => { })
       .finally(() => done('thai'));
 
     movieService.getJapaneseSeries({ page: 1 })
-      .then(r => setNhatBan(buildSectionState(r, 'japaneseSeries')))
+      .then(r => setNhatBan(buildSectionState(r, 'japaneseSeries', t)))
       .catch(() => { })
       .finally(() => done('nhatBan'));
-  }, [t.header.series]);
+  }, [t]);
 
   return (
     <div style={{ background: 'var(--bg-dark)', minHeight: '100vh' }}>

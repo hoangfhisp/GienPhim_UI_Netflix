@@ -25,7 +25,7 @@ export default function NewReleasesPage() {
     movieService.getNewMovies({ page: 1 })
       .then(r => {
         const items = parseItems(r);
-        setHero(items.filter(m => m.thumb_url));
+        setHero(items.filter(m => m.thumb_url || m.poster_url));
         setRecent(items);
       })
       .catch(() => {})
