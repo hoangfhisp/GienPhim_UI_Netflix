@@ -147,7 +147,12 @@ export default function MyTicketsPage() {
       .replace(/\*(.*?)\*/g, '<em>$1</em>')
       .replace(/^### (.*$)/gm, '<h3>$1</h3>')
       .replace(/^&gt; (.*$)/gm, '<blockquote>$1</blockquote>')
-      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, url) => {
+        const trimmed = String(url).trim();
+        if (!/^https?:\/\//i.test(trimmed)) return label;
+        const safeHref = trimmed.replace(/"/g, '&quot;');
+        return `<a href="${safeHref}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+      })
       .replace(/\n/g, '<br/>');
     html = html.replace(/(<li>.*?<\/li>(<br\/>)?)+/g, match => `<ul>${match.replace(/<br\/>/g, '')}</ul>`);
     return <div dangerouslySetInnerHTML={{ __html: html }} />;

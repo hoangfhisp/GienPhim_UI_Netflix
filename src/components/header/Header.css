@@ -91,33 +91,6 @@ body.has-ann-bar .header::after {
   text-decoration: none;
 }
 
-.header__logo-text {
-  font-family: 'Arial Black', sans-serif;
-  font-size: 32px;
-  font-weight: 900;
-  color: var(--netflix-red);
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
-  margin: 0;
-  line-height: 1;
-}
-
-.header__logo-icon {
-  width: 36px;
-  height: 36px;
-  background: var(--netflix-red);
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 700;
-  font-size: 14px;
-  color: #fff;
-  letter-spacing: 0.5px;
-  flex-shrink: 0;
-}
-
 .header__logo-img {
   height: 36px;
   width: auto;
@@ -127,10 +100,15 @@ body.has-ann-bar .header::after {
 }
 
 .header__logo-text {
+  font-family: 'Arial Black', sans-serif;
   font-size: 18px;
   font-weight: 700;
   color: var(--netflix-red);
   letter-spacing: -0.3px;
+  text-transform: uppercase;
+  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+  margin: 0;
+  line-height: 1;
   white-space: nowrap;
 }
 
@@ -673,6 +651,12 @@ body.has-ann-bar .header::after {
   border-radius: 12px 12px 0 0;
 }
 
+.drawer__profile-skeleton {
+  height: 84px;
+  border-radius: 12px;
+  width: 100%;
+}
+
 .drawer__profile-avatar {
   width: 52px;
   height: 52px;
@@ -986,6 +970,12 @@ body.has-ann-bar .header::after {
 
 .header__avatar:hover img {
   border-color: #fff;
+}
+
+.header__avatar-skeleton {
+  width: 48px;
+  height: 32px;
+  border-radius: 4px;
 }
 
 .profile__caret {

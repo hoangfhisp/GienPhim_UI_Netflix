@@ -1,10 +1,9 @@
 import { useState, useEffect, useRef } from "react";
-import { Link, NavLink, useNavigate, useLocation } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import {
   getCategories,
   getCountries,
   searchMovies,
-  imgUrl,
   parseItems,
 } from "@/services/movieService";
 import { useAuth } from "@/contexts/AuthContext";
@@ -94,7 +93,7 @@ function SearchDropdown({ keyword, results, loading, onClose, t }) {
           <p className="search__dropdown-header">{t.header.searchResults}</p>
           {results.slice(0, 6).map((m) => (
             <Link key={m._id} to={`${getPath('movie')}/${m.slug}`} className="search__result-item" onClick={onClose}>
-              <img className="search__result-thumb" src={imgUrl(m.thumb_url)} alt={m.name}
+              <img className="search__result-thumb" src={m.poster_url || m.thumb_url} alt={m.name}
                 onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
               <div className="search__result-info">
                 <p className="search__result-name">{m.name}</p>
@@ -116,7 +115,6 @@ function SearchDropdown({ keyword, results, loading, onClose, t }) {
 
 /* ─── MAIN COMPONENT ─── */
 export default function Header() {
-  const location = useLocation();
   const { t, lang } = useLang();
 
   const STATIC_LEFT = [
@@ -140,7 +138,7 @@ export default function Header() {
   const [drawerProfileOpen, setDrawerProfileOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const { isAuthenticated, selectedProfile, logout, user } = useAuth();
+  const { isAuthenticated, selectedProfile, logout, user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const searchRef = useRef(null);
   const mobileSearchRef = useRef(null);
@@ -354,6 +352,8 @@ export default function Header() {
                   </div>
                 )}
               </div>
+            ) : authLoading && selectedProfile ? (
+              <div className="header__avatar-skeleton skeleton" aria-hidden="true" />
             ) : (
               <div className="header__guest-group">
                 <Link to={getPath('login')} className="header__login-btn header__login-btn--desktop">
@@ -434,6 +434,8 @@ export default function Header() {
               </div>
             )}
           </div>
+        ) : authLoading && selectedProfile ? (
+          <div className="drawer__profile-skeleton skeleton" aria-hidden="true" />
         ) : (
           <div className="drawer__guest-group">
             <Link to={getPath('login')} className="drawer__login-btn" onClick={() => setMobileOpen(false)}>

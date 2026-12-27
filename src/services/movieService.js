@@ -4,9 +4,75 @@ import { imgUrl, getYouTubeEmbed, parseItems, parsePagination } from '@/utils/me
 
 export { imgUrl, getYouTubeEmbed, parseItems, parsePagination };
 
-const PROVIDER_COOLDOWN_MS = 5 * 60 * 1000;
+const PROVIDER_COOLDOWN_MS = 60 * 1000;
+const CACHE_MAX_ENTRIES = 200;
+const CACHE_TTL_METADATA_MS = 30 * 60 * 1000; // 30 phút cho categories/countries
+const CACHE_TTL_SEARCH_MS = 2 * 60 * 1000;    // 2 phút cho search
+const CACHE_TTL_DEFAULT_MS = 5 * 60 * 1000;   // 5 phút cho list/detail/images/peoples
+
 const providerFailureUntil = { ophim: 0, kkphim: 0 };
+const providerConsecutiveFailures = { ophim: 0, kkphim: 0 };
 let lastResolvedProvider = 'kkphim';
+
+const responseCache = new Map();
+const inFlightRequests = new Map();
+
+const getCacheTtl = (actionName) => {
+  if (actionName === 'getCategories' || actionName === 'getCountries') return CACHE_TTL_METADATA_MS;
+  if (actionName === 'searchMovies') return CACHE_TTL_SEARCH_MS;
+  return CACHE_TTL_DEFAULT_MS;
+};
+
+const setCachedResponse = (key, data, ttlMs) => {
+  if (responseCache.size >= CACHE_MAX_ENTRIES) {
+    const oldestKey = responseCache.keys().next().value;
+    if (oldestKey !== undefined) responseCache.delete(oldestKey);
+  }
+  responseCache.set(key, { data, expiresAt: Date.now() + ttlMs });
+};
+
+const isCacheableResult = (result) => {
+  if (!result) return false;
+  if (Array.isArray(result)) return result.length > 0;
+  if (typeof result !== 'object') return false;
+
+  if (result.success === false) return false;
+  if (Array.isArray(result.items) && result.items.length === 0 && !result.movie) return false;
+
+  if (result.data && typeof result.data === 'object') {
+    if (Array.isArray(result.data.items) && result.data.items.length === 0) return false;
+    if (Array.isArray(result.data.images) && result.data.images.length === 0) return false;
+    if (Array.isArray(result.data.keywords) && result.data.keywords.length === 0) return false;
+  }
+
+  return true;
+};
+
+const withCacheAndDedup = (cacheKey, ttlMs, fetcher) => {
+  const cached = responseCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return Promise.resolve(cached.data);
+  }
+  if (cached) responseCache.delete(cacheKey);
+
+  if (inFlightRequests.has(cacheKey)) {
+    return inFlightRequests.get(cacheKey);
+  }
+
+  const promise = fetcher()
+    .then((result) => {
+      if (isCacheableResult(result)) {
+        setCachedResponse(cacheKey, result, ttlMs);
+      }
+      return result;
+    })
+    .finally(() => {
+      inFlightRequests.delete(cacheKey);
+    });
+
+  inFlightRequests.set(cacheKey, promise);
+  return promise;
+};
 
 const getProviderKey = (provider) => (provider === kkphimProvider ? 'kkphim' : 'ophim');
 
@@ -25,6 +91,7 @@ export const getEffectiveServer = () => {
 
 export const setActiveServer = (serverKey) => {
   localStorage.setItem('gp_server', serverKey);
+  responseCache.clear();
   window.dispatchEvent(new CustomEvent('gp_server_changed', { detail: serverKey }));
 };
 
@@ -46,45 +113,56 @@ function getOrderedProviders() {
 /**
  * Hàm thực thi với cơ chế tự động Fallback (Chuyển sang nguồn tiếp theo nếu nguồn trước bị lỗi)
  */
-async function executeWithFallback(actionName, ...args) {
-  let lastError = null;
-  const currentProviders = getOrderedProviders();
-  const isAuto = getActiveServer() === 'auto';
+function executeWithFallback(actionName, ...args) {
+  const cacheKey = `${getActiveServer()}:${actionName}:${JSON.stringify(args)}`;
+  return withCacheAndDedup(cacheKey, getCacheTtl(actionName), async () => {
+    let lastError = null;
+    const currentProviders = getOrderedProviders();
+    const isAuto = getActiveServer() === 'auto';
 
-  for (const provider of currentProviders) {
-    if (typeof provider[actionName] !== 'function') continue;
-    const key = getProviderKey(provider);
+    for (const provider of currentProviders) {
+      if (typeof provider[actionName] !== 'function') continue;
+      const key = getProviderKey(provider);
 
-    try {
-      const result = await provider[actionName](...args);
+      try {
+        const result = await provider[actionName](...args);
 
-      // Kiểm tra kết quả hợp lệ tùy loại API
-      if (Array.isArray(result) && result.length > 0) {
-        providerFailureUntil[key] = 0;
-        if (isAuto) lastResolvedProvider = key;
-        return result;
-      }
-      if (result && typeof result === 'object') {
-        if (Array.isArray(result.items) || result.movie || result.data) {
+        // Kiểm tra kết quả hợp lệ tùy loại API
+        if (Array.isArray(result) && result.length > 0) {
           providerFailureUntil[key] = 0;
+          providerConsecutiveFailures[key] = 0;
           if (isAuto) lastResolvedProvider = key;
           return result;
         }
+        if (result && typeof result === 'object') {
+          if (Array.isArray(result.items) || result.movie || result.data) {
+            providerFailureUntil[key] = 0;
+            providerConsecutiveFailures[key] = 0;
+            if (isAuto) lastResolvedProvider = key;
+            return result;
+          }
+        }
+      } catch (err) {
+        lastError = err;
+        // Chỉ cooldown khi lỗi server (5xx) hoặc lỗi mạng liên tiếp >= 2 lần;
+        // không ban provider vì lỗi client (4xx như 400, 404, 422, 429).
+        const isServerOrNetworkError = !err?.status || err.status >= 500;
+        if (isAuto && isServerOrNetworkError) {
+          providerConsecutiveFailures[key] += 1;
+          if (providerConsecutiveFailures[key] >= 2) {
+            providerFailureUntil[key] = Date.now() + PROVIDER_COOLDOWN_MS;
+          }
+        }
+        console.warn(`[movieService] Provider "${provider.name}" failed for action "${actionName}":`, err.message);
       }
-    } catch (err) {
-      lastError = err;
-      if (isAuto) {
-        providerFailureUntil[key] = Date.now() + PROVIDER_COOLDOWN_MS;
-      }
-      console.warn(`[movieService] Provider "${provider.name}" failed for action "${actionName}":`, err.message);
     }
-  }
 
-  console.error(`[movieService] Tất cả các providers đều thất bại cho "${actionName}". Lỗi cuối:`, lastError);
+    console.error(`[movieService] Tất cả các providers đều thất bại cho "${actionName}". Lỗi cuối:`, lastError);
 
-  if (actionName === 'getHome') return [];
-  if (actionName === 'getMovieDetail') throw lastError || new Error(`[movieService] Không tìm thấy phim.`);
-  return { items: [], pagination: null };
+    if (actionName === 'getHome') return [];
+    if (actionName === 'getMovieDetail') throw lastError || new Error(`[movieService] Không tìm thấy phim.`);
+    return { items: [], pagination: null };
+  });
 }
 
 
@@ -131,8 +209,11 @@ export const movieService = {
   searchMovies: (keyword, page = 1, limit = 24, opts = {}) => executeWithFallback('searchMovies', keyword, page, limit, opts),
   getMovieDetail: (slug) => executeWithFallback('getMovieDetail', slug),
   getMovieDetailBySource: (slug, source) => {
-    if (source === 'ophim') return ophimProvider.getMovieDetail(slug);
-    if (source === 'kkphim') return kkphimProvider.getMovieDetail(slug);
+    if (source === 'ophim' || source === 'kkphim') {
+      const cacheKey = `source:${source}:${slug}`;
+      const provider = source === 'ophim' ? ophimProvider : kkphimProvider;
+      return withCacheAndDedup(cacheKey, CACHE_TTL_DEFAULT_MS, () => provider.getMovieDetail(slug));
+    }
     return executeWithFallback('getMovieDetail', slug);
   },
   getCategories: () => executeWithFallback('getCategories'),
@@ -148,13 +229,15 @@ export const movieService = {
       try {
         const r = await movieService.getMovieKeywords(slug);
         keywords = (r?.data?.keywords ?? []).filter(k => (k.name_vn || k.name) && (k.name_vn || k.name).length > 3);
-      } catch (_) { }
+      } catch {
+        // Ignore keyword fetch failure and fall back to slug-based search
+      }
 
       let terms = [];
       if (keywords.length > 0) {
-        // Trộn ngẫu nhiên danh sách keywords và chọn lấy 4 keywords ngẫu nhiên
+        // Trộn ngẫu nhiên danh sách keywords và chọn tối đa 2 keywords để giảm tải API
         const shuffledKw = [...keywords].sort(() => Math.random() - 0.5);
-        terms = shuffledKw.slice(0, 4).map(k => k.name_vn || k.name);
+        terms = shuffledKw.slice(0, 2).map(k => k.name_vn || k.name);
       } else {
         // Fallback: nếu không có keywords từ API, tìm kiếm bằng từ khóa tách từ slug
         const baseSlug = slug.includes('-') ? slug.split('-').slice(0, 2).join(' ') : slug;
@@ -184,7 +267,7 @@ export const movieService = {
       }
 
       return merged.slice(0, 18);
-    } catch (_) {
+    } catch {
       return [];
     }
   },

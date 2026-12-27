@@ -52,18 +52,35 @@ export const normalizeKKPhimMovie = (movie, imgOpts = {}) => {
   };
 };
 
-/** Fetch wrapper */
-const get = async (path) => {
-  const res = await fetch(`${BASE_URL}${path}`);
-  if (!res.ok) throw new Error(`[KKPhim] ${res.status} ${path}`);
-  return res.json();
+/** Fetch wrapper (tự retry 1 lần sau 400ms nếu gặp 429, 502+ hoặc lỗi mạng) */
+const get = async (path, retries = 1) => {
+  try {
+    const res = await fetch(`${BASE_URL}${path}`);
+    if ((res.status === 429 || res.status >= 502) && retries > 0) {
+      await new Promise((r) => setTimeout(r, 400));
+      return get(path, retries - 1);
+    }
+    if (!res.ok) {
+      const err = new Error(`[KKPhim] ${res.status} ${path}`);
+      err.status = res.status;
+      throw err;
+    }
+    return res.json();
+  } catch (err) {
+    if (err instanceof TypeError && retries > 0) {
+      await new Promise((r) => setTimeout(r, 400));
+      return get(path, retries - 1);
+    }
+    throw err;
+  }
 };
 
-/** Try v1 endpoint first, fallback to classic endpoint; rethrow if both fail */
+/** Try v1 endpoint first, fallback to classic endpoint; rethrow immediately on 429 */
 const getWithClassicFallback = async (v1Path, classicPath) => {
   try {
     return await get(v1Path);
-  } catch {
+  } catch (err) {
+    if (err?.status === 429) throw err;
     return await get(classicPath);
   }
 };
@@ -131,15 +148,18 @@ export const kkphimProvider = {
   name: 'KKPhim',
 
   getHome: async () => {
-    try {
-      const res = await get('/v1/api/home');
-      const items = parseItems(res);
-      if (items.length > 0) {
-        const imgOpts = extractImageOpts(res);
-        return items.map((m) => normalizeKKPhimMovie(m, imgOpts));
+    for (const path of ['/danh-sach/phim-moi-cap-nhat-v3?page=1', '/v1/api/home']) {
+      try {
+        const res = await get(path);
+        const items = parseItems(res);
+        if (items.length > 0) {
+          const imgOpts = extractImageOpts(res);
+          return items.map((m) => normalizeKKPhimMovie(m, imgOpts));
+        }
+      } catch (err) {
+        if (err?.status === 429) throw err;
+        // Try next home endpoint
       }
-    } catch {
-      // Fallback
     }
     const res = await get('/danh-sach/phim-moi-cap-nhat?page=1');
     const items = parseItems(res);
@@ -374,7 +394,7 @@ export const kkphimProvider = {
 
     const stripSeasonSuffix = (str = '') =>
       String(str)
-        .replace(/(\s*[\(\[]?\s*(phần|phan|season|ss|mùa|mua|part|tập|tap)\s*\d+\s*[\)\]]?\s*)+$/i, '')
+        .replace(/(\s*[([\]]?\s*(phần|phan|season|ss|mùa|mua|part|tập|tap)\s*\d+\s*[)\]]?\s*)+$/i, '')
         .trim();
 
     const normalizeTitle = (str = '') =>
@@ -448,7 +468,9 @@ export const kkphimProvider = {
 
     const movie = res?.movie || res?.data?.item;
     if (!movie) {
-      throw new Error(`[KKPhim] Movie not found: ${slug}`);
+      const err = new Error(`[KKPhim] Movie not found: ${slug}`);
+      err.status = 404;
+      throw err;
     }
     return {
       movie: normalizeKKPhimMovie(movie, extractImageOpts(res)),

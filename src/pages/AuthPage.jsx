@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import posterAuth from '@/assets/poster_auth.jpg';
+import posterAuth from '@/assets/poster_auth.webp';
 import { useNavigate} from 'react-router-dom';
 import { authApi } from '@/services/authApi';
 import { userApi } from '@/services/userApi';

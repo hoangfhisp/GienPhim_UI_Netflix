@@ -5,6 +5,7 @@ import SideLabelRow     from '@/components/SideLabelRow/SideLabelRow';
 import MovieRow         from '@/components/MovieRow/MovieRow';
 import movieService, { parseItems } from '@/services/movieService';
 import { useLang, getPath } from '@/utils/lang';
+import { buildSectionState } from '@/utils/sectionUtils';
 
 export default function VietnameseMoviesPage() {
   const { t } = useLang();
@@ -22,14 +23,6 @@ export default function VietnameseMoviesPage() {
   });
   const done = (k) => setLoading(p => ({ ...p, [k]: false }));
 
-  const buildSectionState = (res, fallbackTitleKey) => {
-    const items = parseItems(res);
-    const routeType = res?.routeType || 'list';
-    const seeAllLink = res?.seeAllPath ? `${getPath(routeType)}${res.seeAllPath}` : '';
-    const title = (res?.titleKey && t.sections[res.titleKey]) || (fallbackTitleKey && t.sections[fallbackTitleKey]) || '';
-    return { items, seeAllLink, title };
-  };
-
   useEffect(() => {
     document.title = `${t.header.vietnamese || 'Phim Việt Nam'} - GienPhim`;
 
@@ -37,7 +30,7 @@ export default function VietnameseMoviesPage() {
     movieService.getVietnamMovies({ page: 1 })
       .then(r => {
         const items = parseItems(r);
-        setHero(items.filter(m => m.thumb_url).slice(0, 8));
+        setHero(items.filter(m => m.thumb_url || m.poster_url).slice(0, 8));
         setPhimMoi(items);
       })
       .catch(() => {})
@@ -45,34 +38,34 @@ export default function VietnameseMoviesPage() {
 
     // Phim Chiếu Rạp Việt Nam
     movieService.getVietnamTheaterMovies({ page: 1 })
-      .then(r => setChieuRap(buildSectionState(r, 'vietnameseTheatrical')))
+      .then(r => setChieuRap(buildSectionState(r, 'vietnameseTheatrical', t)))
       .catch(() => {})
       .finally(() => done('chieuRap'));
 
     // Phim Lẻ Việt Nam
     movieService.getVietnamSingleMovies({ page: 1 })
-      .then(r => setPhimLe(buildSectionState(r, 'vietnameseSingleMovies')))
+      .then(r => setPhimLe(buildSectionState(r, 'vietnameseSingleMovies', t)))
       .catch(() => {})
       .finally(() => done('phimLe'));
 
     // Phim Bộ Việt Nam
     movieService.getVietnamSeriesMovies({ page: 1 })
-      .then(r => setPhimBo(buildSectionState(r, 'vietnameseSeries')))
+      .then(r => setPhimBo(buildSectionState(r, 'vietnameseSeries', t)))
       .catch(() => {})
       .finally(() => done('phimBo'));
 
     // Phim Tình Cảm Việt Nam
     movieService.getVietnamRomanceMovies({ page: 1 })
-      .then(r => setTinhCam(buildSectionState(r, 'romanceCollection')))
+      .then(r => setTinhCam(buildSectionState(r, 'romanceCollection', t)))
       .catch(() => {})
       .finally(() => done('tinhCam'));
 
     // Phim Gia Đình Việt Nam
     movieService.getVietnamFamilyMovies({ page: 1 })
-      .then(r => setGiaDinh(buildSectionState(r, 'familyCollection')))
+      .then(r => setGiaDinh(buildSectionState(r, 'familyCollection', t)))
       .catch(() => {})
       .finally(() => done('giaDinh'));
-  }, [t.header.vietnamese]);
+  }, [t]);
 
   return (
     <div style={{ background: 'var(--bg-dark)', minHeight: '100vh' }}>

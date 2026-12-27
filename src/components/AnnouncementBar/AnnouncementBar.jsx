@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { announcementApi } from '@/services/announcementApi';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLang } from '@/utils/lang';
@@ -7,7 +7,7 @@ import './AnnouncementBar.css';
 const AnnouncementBar = () => {
   const { t } = useLang();
   const s = t.announcementBar || {};
-  const { isAuthenticated, selectedProfile } = useAuth();
+  const { isAuthenticated, selectedProfile, loading: authLoading } = useAuth();
   const [announcements, setAnnouncements] = useState([]);
   const [visibleBars, setVisibleBars] = useState([]);
   const [visibleBoxes, setVisibleBoxes] = useState([]);
@@ -29,13 +29,7 @@ const AnnouncementBar = () => {
     fetchAnnouncements();
   }, []);
 
-  // Xử lý logic hiển thị lại mỗi khi data hoặc profile thay đổi (không tốn Network request)
-  useEffect(() => {
-    if (announcements.length > 0) {
-      processAnnouncements(announcements);
-    }
-  }, [announcements, isAuthenticated, selectedProfile]);
-  const processAnnouncements = (activeAnns) => {
+  const processAnnouncements = useCallback((activeAnns) => {
     const savedData = JSON.parse(localStorage.getItem('gienphim_seen_ids') || '{}');
     const now = new Date().getTime();
     let hasChanges = false;
@@ -83,7 +77,14 @@ const AnnouncementBar = () => {
     } else if (bars.length > 0) {
       setVisibleBars(bars);
     }
-  };
+  }, []);
+
+  // Xử lý logic hiển thị lại sau khi auth hoàn tất để tôn trọng cài đặt thông báo của profile
+  useEffect(() => {
+    if (!authLoading && announcements.length > 0) {
+      processAnnouncements(announcements);
+    }
+  }, [announcements, authLoading, isAuthenticated, selectedProfile, processAnnouncements]);
 
   const markAsSeen = (ann) => {
     const savedData = JSON.parse(localStorage.getItem('gienphim_seen_ids') || '{}');

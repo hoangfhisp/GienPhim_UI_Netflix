@@ -42,6 +42,18 @@ export default defineConfig({
           if (id.includes('node_modules/axios/')) {
             return 'vendor-axios';
           }
+          if (id.includes('node_modules/artplayer/')) {
+            return 'vendor-artplayer';
+          }
+          if (id.includes('node_modules/hls.js/')) {
+            return 'vendor-hls';
+          }
+          if (id.includes('node_modules/react-markdown/') || id.includes('node_modules/remark-gfm/') || id.includes('node_modules/micromark') || id.includes('node_modules/mdast') || id.includes('node_modules/unist') || id.includes('node_modules/hast')) {
+            return 'vendor-markdown';
+          }
+          if (id.includes('node_modules/lucide-react/')) {
+            return 'vendor-icons';
+          }
         },
       },
     },

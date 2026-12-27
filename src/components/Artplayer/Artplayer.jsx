@@ -13,7 +13,7 @@ function getSavedProgress(movieSlug, epSlug, fallbackUrl) {
     const data = JSON.parse(dataStr);
     const key = (movieSlug && epSlug) ? `${movieSlug}_${epSlug}` : fallbackUrl;
     return data[key]?.time || 0;
-  } catch (_) {
+  } catch {
     return 0;
   }
 }
@@ -26,7 +26,7 @@ function saveProgress(movieSlug, epSlug, fallbackUrl, time) {
     if (dataStr) {
       try {
         data = JSON.parse(dataStr);
-      } catch (_) {
+      } catch {
         data = {};
       }
     }
@@ -63,7 +63,7 @@ function removeProgress(movieSlug, epSlug, fallbackUrl) {
       delete data[key];
       localStorage.setItem(PROGRESS_KEY, JSON.stringify(data));
     }
-  } catch (_) {}
+  } catch { /* ignore */ }
 }
 
 export default function ArtplayerPlayer({ url, movieSlug, epSlug, onReady, className, style }) {
@@ -82,12 +82,12 @@ export default function ArtplayerPlayer({ url, movieSlug, epSlug, onReady, class
           video.removeAttribute('src');
           video.load();
         }
-      } catch (_) {}
+      } catch { /* ignore */ }
       if (artRef.current.hls) {
         try {
           artRef.current.hls.detachMedia();
           artRef.current.hls.destroy();
-        } catch (_) {}
+        } catch { /* ignore */ }
       }
       artRef.current.destroy(true);
       artRef.current = null;
@@ -124,7 +124,7 @@ export default function ArtplayerPlayer({ url, movieSlug, epSlug, onReady, class
               try {
                 player.hls.detachMedia();
                 player.hls.destroy();
-              } catch (_) {}
+              } catch { /* ignore */ }
             }
             const hls = new Hls();
             hls.loadSource(m3u8Url);
@@ -134,7 +134,7 @@ export default function ArtplayerPlayer({ url, movieSlug, epSlug, onReady, class
                try {
                  hls.detachMedia();
                  hls.destroy();
-               } catch (_) {}
+               } catch { /* ignore */ }
             });
           } else if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
             videoEl.src = m3u8Url;
@@ -179,12 +179,12 @@ export default function ArtplayerPlayer({ url, movieSlug, epSlug, onReady, class
             video.removeAttribute('src');
             video.load();
           }
-        } catch (_) {}
+        } catch { /* ignore */ }
         if (artRef.current.hls) {
           try {
             artRef.current.hls.detachMedia();
             artRef.current.hls.destroy();
-          } catch (_) {}
+          } catch { /* ignore */ }
         }
         artRef.current.destroy(true);
         artRef.current = null;

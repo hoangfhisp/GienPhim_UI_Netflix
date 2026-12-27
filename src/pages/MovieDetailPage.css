@@ -32,8 +32,28 @@
 }
 
 .md-hero--skeleton {
-  min-height: 480px;
-  background: #1a1a1a;
+  background: transparent;
+}
+
+.md-skeleton-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 620px;
+}
+
+.md-skeleton-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 22px;
+  flex-wrap: wrap;
+}
+
+.md-skeleton-tabs {
+  display: flex;
+  gap: 10px;
+  padding: 20px 0 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 /* Backdrop */
@@ -962,7 +982,7 @@ body.dark-night .movie-detail {
 }
 
 body.dark-night .md-hero--skeleton {
-  background: #e9ecef;
+  background: transparent;
 }
 
 body.dark-night .md-hero__overlay {

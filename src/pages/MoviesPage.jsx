@@ -5,6 +5,7 @@ import SideLabelRow from "@/components/SideLabelRow/SideLabelRow";
 import SpotlightSection from "@/components/SpotlightSection/SpotlightSection";
 import movieService, { parseItems } from "@/services/movieService";
 import { useLang, getPath } from "@/utils/lang";
+import { buildSectionState } from "@/utils/sectionUtils";
 
 export default function MoviesPage() {
   const { t } = useLang();
@@ -25,14 +26,6 @@ export default function MoviesPage() {
   });
   const done = (key) => setLoading((p) => ({ ...p, [key]: false }));
 
-  const buildSectionState = (res, fallbackTitleKey) => {
-    const items = parseItems(res);
-    const routeType = res?.routeType || 'list';
-    const seeAllLink = res?.seeAllPath ? `${getPath(routeType)}${res.seeAllPath}` : '';
-    const title = (res?.titleKey && t.sections[res.titleKey]) || (fallbackTitleKey && t.sections[fallbackTitleKey]) || '';
-    return { items, seeAllLink, title };
-  };
-
   useEffect(() => {
     document.title = `${t.header.movies || 'Phim Lẻ'} - GienPhim`;
 
@@ -40,7 +33,7 @@ export default function MoviesPage() {
       .then((r) => {
         const items = parseItems(r);
         setPhimLe(items);
-        setFeatured(items.filter((m) => m.thumb_url));
+        setFeatured(items.filter((m) => m.thumb_url || m.poster_url));
       })
       .catch(() => { })
       .finally(() => {
@@ -49,25 +42,25 @@ export default function MoviesPage() {
       });
 
     movieService.getMovies2026({ page: 1 })
-      .then((r) => setLe2026(buildSectionState(r, 'movies2026')))
+      .then((r) => setLe2026(buildSectionState(r, 'movies2026', t)))
       .catch(() => { })
       .finally(() => done("le2026"));
 
     movieService.getWesternSingleMovies({ page: 1 })
-      .then((r) => setAuMy(buildSectionState(r, 'westernCinema')))
+      .then((r) => setAuMy(buildSectionState(r, 'westernCinema', t)))
       .catch(() => { })
       .finally(() => done("auMy"));
 
     movieService.getKoreanSingleMovies({ page: 1 })
-      .then((r) => setHanQuoc(buildSectionState(r, 'koreanCinema')))
+      .then((r) => setHanQuoc(buildSectionState(r, 'koreanCinema', t)))
       .catch(() => { })
       .finally(() => done("hanQuoc"));
 
     movieService.getJapaneseSingleMovies({ page: 1 })
-      .then((r) => setNhatBan(buildSectionState(r, 'japaneseCinema')))
+      .then((r) => setNhatBan(buildSectionState(r, 'japaneseCinema', t)))
       .catch(() => { })
       .finally(() => done("nhatBan"));
-  }, [t.header.movies]);
+  }, [t]);
 
   return (
     <div style={{ background: "var(--bg-dark)", minHeight: "100vh" }}>

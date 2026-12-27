@@ -1,6 +1,5 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { imgUrl } from '@/services/movieService';
 import './MovieCard.css';
 import { getPath } from '@/utils/lang';
 
@@ -14,8 +13,10 @@ const PlaySvg = () => (
 /* ═══════════════════════════════════════
    MovieCard  – standard card
    ═══════════════════════════════════════ */
-export function MovieCard({ movie }) {
-  const [imgLoaded, setImgLoaded] = useState(false);
+export const MovieCard = memo(function MovieCard({ movie }) {
+  const src = movie.poster_url || movie.thumb_url || FALLBACK;
+  const [loadedSrc, setLoadedSrc] = useState(null);
+  const imgLoaded = loadedSrc === src;
 
   return (
     <Link
@@ -27,12 +28,17 @@ export function MovieCard({ movie }) {
       <div className={`movie-card__img-wrap ${!imgLoaded ? 'skeleton' : ''}`}>
         <img
           className={`movie-card__img ${imgLoaded ? 'loaded' : 'loading'}`}
-          src={imgUrl(movie.thumb_url)}
+          src={src}
           alt={movie.name}
           loading="lazy"
           decoding="async"
-          onLoad={() => setImgLoaded(true)}
-          onError={(e) => { e.currentTarget.src = FALLBACK; setImgLoaded(true); }}
+          onLoad={() => setLoadedSrc(src)}
+          onError={(e) => {
+            if (e.currentTarget.src !== FALLBACK) {
+              e.currentTarget.src = FALLBACK;
+            }
+            setLoadedSrc(src);
+          }}
         />
         {movie.quality && (
           <span className="movie-card__quality">{movie.quality}</span>
@@ -53,13 +59,15 @@ export function MovieCard({ movie }) {
       </div>
     </Link>
   );
-}
+});
 
 /* ═══════════════════════════════════════
    RankedCard – numbered ranking card
    ═══════════════════════════════════════ */
-export function RankedCard({ movie, rank }) {
-  const [imgLoaded, setImgLoaded] = useState(false);
+export const RankedCard = memo(function RankedCard({ movie, rank }) {
+  const src = movie.poster_url || movie.thumb_url || FALLBACK;
+  const [loadedSrc, setLoadedSrc] = useState(null);
+  const imgLoaded = loadedSrc === src;
 
   return (
     <Link
@@ -72,12 +80,17 @@ export function RankedCard({ movie, rank }) {
       <div className={`ranked-card__img-wrap ${!imgLoaded ? 'skeleton' : ''}`}>
         <img
           className={`ranked-card__img ${imgLoaded ? 'loaded' : 'loading'}`}
-          src={imgUrl(movie.thumb_url)}
+          src={src}
           alt={movie.name}
           loading="lazy"
           decoding="async"
-          onLoad={() => setImgLoaded(true)}
-          onError={(e) => { e.currentTarget.src = FALLBACK; setImgLoaded(true); }}
+          onLoad={() => setLoadedSrc(src)}
+          onError={(e) => {
+            if (e.currentTarget.src !== FALLBACK) {
+              e.currentTarget.src = FALLBACK;
+            }
+            setLoadedSrc(src);
+          }}
         />
         {movie.quality && (
           <span className="ranked-card__quality">{movie.quality}</span>
@@ -92,7 +105,7 @@ export function RankedCard({ movie, rank }) {
       </div>
     </Link>
   );
-}
+});
 
 /* ── SkeletonRow ── */
 export function SkeletonRow({ count = 7 }) {

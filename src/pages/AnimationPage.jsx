@@ -5,6 +5,7 @@ import MovieRow from '@/components/MovieRow/MovieRow';
 import SideLabelRow from '@/components/SideLabelRow/SideLabelRow';
 import movieService, { parseItems } from '@/services/movieService';
 import { useLang, getPath } from '@/utils/lang';
+import { buildSectionState } from '@/utils/sectionUtils';
 
 export default function AnimationPage() {
   const { t } = useLang();
@@ -22,14 +23,6 @@ export default function AnimationPage() {
   });
   const done = (k) => setLoading(p => ({ ...p, [k]: false }));
 
-  const buildSectionState = (res, fallbackTitleKey) => {
-    const items = parseItems(res);
-    const routeType = res?.routeType || 'list';
-    const seeAllLink = res?.seeAllPath ? `${getPath(routeType)}${res.seeAllPath}` : '';
-    const title = (res?.titleKey && t.sections[res.titleKey]) || (fallbackTitleKey && t.sections[fallbackTitleKey]) || '';
-    return { items, seeAllLink, title };
-  };
-
   useEffect(() => {
     document.title = `${t.header.animation || 'Hoạt Hình'} - GienPhim`;
 
@@ -37,7 +30,7 @@ export default function AnimationPage() {
     movieService.getAnimationMovies({ page: 1 })
       .then(r => {
         const items = parseItems(r);
-        setHero(items.filter(m => m.thumb_url));
+        setHero(items.filter(m => m.thumb_url || m.poster_url));
         setHhList(items);
       })
       .catch(() => { })
@@ -45,34 +38,34 @@ export default function AnimationPage() {
 
     // Hoạt hình năm mới nhất
     movieService.getLatestYearAnimation({ page: 1 })
-      .then(r => setLatestYear(buildSectionState(r, 'latestAnimation')))
+      .then(r => setLatestYear(buildSectionState(r, 'latestAnimation', t)))
       .catch(() => { })
       .finally(() => done('latestYear'));
 
     // Hoạt hình Phiêu lưu
     movieService.getAdventureAnimation({ page: 1 })
-      .then(r => setAction(buildSectionState(r, 'adventureAnimation')))
+      .then(r => setAction(buildSectionState(r, 'adventureAnimation', t)))
       .catch(() => { })
       .finally(() => done('action'));
 
     // Hoạt hình Gia đình
     movieService.getFamilyAnimation({ page: 1 })
-      .then(r => setFamily(buildSectionState(r, 'familyAnimation')))
+      .then(r => setFamily(buildSectionState(r, 'familyAnimation', t)))
       .catch(() => { })
       .finally(() => done('family'));
 
     // Hoạt hình Nhật Bản
     movieService.getJapaneseAnimation({ page: 1 })
-      .then(r => setNhatBan(buildSectionState(r, 'latestJapaneseAnimation')))
+      .then(r => setNhatBan(buildSectionState(r, 'latestJapaneseAnimation', t)))
       .catch(() => { })
       .finally(() => done('nhatBan'));
 
     // Hoạt hình cũ nhất
     movieService.getOldestAnimation({ page: 1 })
-      .then(r => setOldest(buildSectionState(r, 'oldestAnimation')))
+      .then(r => setOldest(buildSectionState(r, 'oldestAnimation', t)))
       .catch(() => { })
       .finally(() => done('oldest'));
-  }, [t.header.animation]);
+  }, [t]);
 
   return (
     <div style={{ background: 'var(--bg-dark)', minHeight: '100vh' }}>

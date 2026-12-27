@@ -3,6 +3,7 @@ import { useParams, useSearchParams, Link, useNavigate, Navigate } from 'react-r
 import movieService, { parseItems, imgUrl } from '@/services/movieService';
 import { movieApi } from '@/services/movieApi';
 import { useAuth } from '@/contexts/AuthContext';
+import { useFavorite } from '@/hooks/useFavorite';
 import Header from '@/components/header/Header';
 import NotFoundPage from '@/pages/NotFoundPage';
 
@@ -51,15 +52,18 @@ export default function WatchPage() {
 
   const { isAuthenticated, selectedProfile } = useAuth();
   const [movie, setMovie] = useState(null);
-  const [isSaved, setIsSaved] = useState(false);
-  const [saveLoading, setSaveLoading] = useState(false);
-  const [favoriteId, setFavoriteId] = useState(null);
+  const { isSaved, saveLoading, handleSaveMovie } = useFavorite(slug, movie?.provider);
   const [catRelated, setCatRelated] = useState([]);
   const [countryRelated, setCountryRelated] = useState([]);
   const [kwRelated, setKwRelated] = useState([]);
   const [franchise, setFranchise] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const loadedSourceRef = useRef({ slug: null, provider: null });
+  const targetKey = `${slug}:${requestedSource || 'auto'}`;
+  const [loadedKey, setLoadedKey] = useState(null);
+  const loadedDetailRef = useRef({ slug: null, provider: null });
+  const hasMatchingMovie =
+    movie?._loadedSlug === slug &&
+    (!requestedSource || !movie?.provider || movie.provider === requestedSource);
+  const isLoading = !hasMatchingMovie && loadedKey !== targetKey;
 
   /* PiPContext API mới */
   const { registerVideo, registerSlot, startVideo, startPiP,
@@ -89,52 +93,7 @@ export default function WatchPage() {
   }, []);
 
   useEffect(() => {
-    const checkFavoriteStatus = async () => {
-      try {
-        const res = await movieApi.checkFavorite(slug, movie?.provider);
-        if (res.data.success && res.data.data.isFavorited) {
-          setIsSaved(true);
-          if (res.data.data.favoriteId) setFavoriteId(res.data.data.favoriteId);
-        } else {
-          setIsSaved(false);
-          setFavoriteId(null);
-        }
-      } catch (err) {
-        console.error('Failed to check favorite status', err);
-      }
-    };
-
-    if (isAuthenticated && selectedProfile && slug && movie?.provider) {
-      checkFavoriteStatus();
-    }
-  }, [isAuthenticated, selectedProfile, slug, movie?.provider]);
-
-  const handleSaveMovie = async () => {
-    if (!isAuthenticated || !selectedProfile) {
-      navigate(getPath('login'));
-      return;
-    }
-
-    setSaveLoading(true);
-    try {
-      if (isSaved) {
-        await movieApi.removeFavorite(favoriteId || slug);
-        setIsSaved(false);
-        setFavoriteId(null);
-      } else {
-        const res = await movieApi.addFavorite(slug, movie?.provider);
-        setIsSaved(true);
-        if (res.data.data?.id) setFavoriteId(res.data.data.id);
-      }
-    } catch (err) {
-      console.error('Lỗi khi lưu/bỏ lưu phim:', err);
-    } finally {
-      setSaveLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    const loaded = loadedSourceRef.current;
+    const loaded = loadedDetailRef.current;
     if (
       loaded.slug === slug &&
       loaded.provider &&
@@ -144,7 +103,6 @@ export default function WatchPage() {
     }
 
     let cancelled = false;
-    setTimeout(() => setLoading(true), 0);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     const detailPromise = requestedSource
       ? movieService.getMovieDetailBySource(slug, requestedSource)
@@ -153,52 +111,70 @@ export default function WatchPage() {
       .then(res => {
         if (cancelled) return;
         const item = res?.movie ? { ...res.movie, episodes: res.episodes } : (res?.data?.item || res?.item || res);
-        if (!item) return;
-        loadedSourceRef.current = {
+        if (!item) {
+          loadedDetailRef.current = { slug: null, provider: null };
+          setMovie(null);
+          setLoadedKey(targetKey);
+          return;
+        }
+        loadedDetailRef.current = {
           slug,
           provider: item.provider || requestedSource || null,
         };
+        setCatRelated([]);
+        setCountryRelated([]);
+        setKwRelated([]);
+        setFranchise([]);
         setMovie({ ...item, _loadedSlug: slug });
+        setLoadedKey(targetKey);
       })
-      .catch(() => { })
-      .finally(() => { if (!cancelled) setLoading(false); });
+      .catch(() => {
+        if (cancelled) return;
+        loadedDetailRef.current = { slug: null, provider: null };
+        setMovie(null);
+        setLoadedKey(targetKey);
+      });
     return () => {
       cancelled = true;
     };
-  }, [slug, requestedSource]);
+  }, [slug, requestedSource, targetKey]);
 
   useEffect(() => {
-    if (!movie) return;
+    if (!movie || movie._loadedSlug !== slug) return;
     let cancelled = false;
 
-    const cat = movie.category?.[0]?.slug;
-    if (cat) {
-      movieService.getByCategory(cat, { page: 1, limit: 14 })
-        .then(r2 => { if (!cancelled) setCatRelated(parseItems(r2).filter(m => m.slug !== slug)); })
+    const timer = setTimeout(() => {
+      if (cancelled) return;
+      const cat = movie.category?.[0]?.slug;
+      if (cat) {
+        movieService.getByCategory(cat, { page: 1, limit: 14 })
+          .then(r2 => { if (!cancelled) setCatRelated(parseItems(r2).filter(m => m.slug !== slug)); })
+          .catch(() => { });
+      }
+
+      const country = movie.country?.[0]?.slug;
+      if (country) {
+        movieService.getByCountry(country, { page: 1, limit: 14 })
+          .then(rC => { if (!cancelled) setCountryRelated(parseItems(rC).filter(m => m.slug !== slug)); })
+          .catch(() => { });
+      }
+
+      movieService.getFranchiseMovies(movie, slug)
+        .then(rF => {
+          if (cancelled) return;
+          const items = parseItems(rF);
+          if (items.length > 0) setFranchise(items);
+        })
         .catch(() => { });
-    }
 
-    const country = movie.country?.[0]?.slug;
-    if (country) {
-      movieService.getByCountry(country, { page: 1, limit: 14 })
-        .then(rC => { if (!cancelled) setCountryRelated(parseItems(rC).filter(m => m.slug !== slug)); })
+      movieService.getRelatedMoviesByKeywords(slug, slug)
+        .then(items => { if (!cancelled) setKwRelated(items); })
         .catch(() => { });
-    }
-
-    movieService.getFranchiseMovies(movie, slug)
-      .then(rF => {
-        if (cancelled) return;
-        const items = parseItems(rF);
-        if (items.length > 0) setFranchise(items);
-      })
-      .catch(() => { });
-
-    movieService.getRelatedMoviesByKeywords(slug, slug)
-      .then(items => { if (!cancelled) setKwRelated(items); })
-      .catch(() => { });
+    }, 300);
 
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [movie, slug]);
 
@@ -227,7 +203,7 @@ export default function WatchPage() {
   const activeSource = requestedSource || movie?.provider || '';
 
   useEffect(() => {
-    if (loading || !movie || !currentEp) return;
+    if (isLoading || !movie || !currentEp) return;
     if (movie._loadedSlug !== slug) return;
     if (requestedSource && movie.provider && movie.provider !== requestedSource) return;
 
@@ -246,7 +222,7 @@ export default function WatchPage() {
     next.set('server', targetServer);
     if (activeSource) next.set('source', activeSource);
     setSP(next, { replace: true });
-  }, [loading, movie, currentEp, slug, requestedSource, activeSource, resolvedServerIdx, searchParams, setSP]);
+  }, [isLoading, movie, currentEp, slug, requestedSource, activeSource, resolvedServerIdx, searchParams, setSP]);
 
   const goEp = (ep, si = resolvedServerIdx) => {
     const next = new URLSearchParams();
@@ -268,17 +244,10 @@ export default function WatchPage() {
 
   useEffect(() => {
     if (movie?.name) {
-      let epName = '';
-      if (currentEp) {
-        if (currentEp.name === 'Full' || currentEp.name.toLowerCase().includes('trailer')) {
-          epName = `${t.watch?.episode || 'Tập'} ${currentEp.name} - `;
-        } else {
-          epName = `${t.watch?.episode || 'Tập'} ${currentEp.name} - `;
-        }
-      }
+      const epName = currentEp ? `${t.watch?.episode || 'Tập'} ${currentEp.name} - ` : '';
       document.title = `${epName}${movie.name} - GienPhim`;
     }
-  }, [movie?.name, currentEp?.name, t.watch?.episode]);
+  }, [movie?.name, currentEp, t.watch?.episode]);
 
   const handlePlayClick = () => {
     startVideo();
@@ -287,7 +256,7 @@ export default function WatchPage() {
     }
   };
 
-  if (loading) return (
+  if (isLoading) return (
     <div className="watch-page">
       <Header />
       <div className="skeleton" style={{ width: '100%', aspectRatio: '16/9', borderRadius: 0, marginTop: 'var(--header-height)' }} />
@@ -301,7 +270,7 @@ export default function WatchPage() {
   if (!movie || !hasWatch) return <NotFoundPage />;
 
 
-  const thumbSrc = imgUrl(movie.thumb_url || movie.poster_url);
+  const thumbSrc = imgUrl(movie.poster_url || movie.thumb_url);
 
   return (
     <div className="watch-page">
@@ -326,7 +295,7 @@ export default function WatchPage() {
               <div ref={slotCallbackRef} className="wp-player__slot" />
               {!hasStarted && (
                 <div className="wp-player__cover" onClick={handlePlayClick} style={{ zIndex: 20, pointerEvents: 'auto' }}>
-                  <img src={imgUrl(movie.poster_url || movie.thumb_url)} alt="Cover" />
+                  <img src={imgUrl(movie.thumb_url || movie.poster_url)} alt="Cover" />
                   <div className="wp-player__overlay">
                     <button className="wp-player__play-btn">
                       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
@@ -385,11 +354,9 @@ export default function WatchPage() {
         </div>
 
         {movie.content && (
-          <p className="wp-desc"
-            dangerouslySetInnerHTML={{
-              __html: movie.content
-            }}
-          />
+          <p className="wp-desc">
+            {movie.content.replace(/<[^>]+>/g, '').trim()}
+          </p>
         )}
 
         <EpisodeList
