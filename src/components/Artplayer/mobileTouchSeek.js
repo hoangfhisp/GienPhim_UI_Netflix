@@ -32,6 +32,7 @@ export function setupMobileTouchSeek(art) {
   const moveRatio = Artplayer.TOUCH_MOVE_RATIO ?? 0.5;
 
   let mode = null; // null | 'progress' | 'video-pending' | 'video-scrub'
+  let activeTouchId = null;
   let startX = 0;
   let startY = 0;
   let startTime = 0;
@@ -43,13 +44,33 @@ export function setupMobileTouchSeek(art) {
 
   const hasValidDuration = () => Number.isFinite(art.duration) && art.duration > 0;
 
+  const findTouch = (touchList, id) => {
+    if (!touchList || touchList.length === 0) return null;
+    if (id === null || id === undefined) return touchList[0];
+    for (let i = 0; i < touchList.length; i += 1) {
+      if (touchList[i].identifier === id) return touchList[i];
+    }
+    return null;
+  };
+
   const resetState = () => {
     mode = null;
+    activeTouchId = null;
     startX = 0;
     startY = 0;
     startTime = 0;
     pendingTime = null;
     pendingPercent = null;
+  };
+
+  const restoreBarPosition = () => {
+    if (hasValidDuration()) {
+      const current = Number.isFinite(art.currentTime) ? art.currentTime : 0;
+      art.emit('setBar', 'played', clamp(current / art.duration, 0, 1));
+    }
+    if (art.notice) {
+      art.notice.show = '';
+    }
   };
 
   const getProgressFromTouch = (touch) => {
@@ -83,8 +104,10 @@ export function setupMobileTouchSeek(art) {
     if (e.touches.length !== 1 || art.isLock || !hasValidDuration()) return;
     e.preventDefault();
 
-    const { percentage, second } = getProgressFromTouch(e.touches[0]);
+    const touch = e.touches[0];
+    const { percentage, second } = getProgressFromTouch(touch);
     mode = 'progress';
+    activeTouchId = touch.identifier ?? null;
     pendingPercent = percentage;
     pendingTime = second;
     showScrubPreview(e);
@@ -96,9 +119,11 @@ export function setupMobileTouchSeek(art) {
     }
 
     if (mode !== 'progress' || e.touches.length !== 1 || art.isLock || !hasValidDuration()) return;
+    const touch = findTouch(e.touches, activeTouchId);
+    if (!touch) return;
     e.preventDefault();
 
-    const { percentage, second } = getProgressFromTouch(e.touches[0]);
+    const { percentage, second } = getProgressFromTouch(touch);
     pendingPercent = percentage;
     pendingTime = second;
     showScrubPreview(e);
@@ -108,6 +133,7 @@ export function setupMobileTouchSeek(art) {
   const onVideoTouchStart = (e) => {
     if (e.touches.length !== 1 || art.isLock || !hasValidDuration()) return;
     const touch = e.touches[0];
+    activeTouchId = touch.identifier ?? null;
     startX = touch.pageX;
     startY = touch.pageY;
     startTime = Number.isFinite(art.currentTime) ? art.currentTime : 0;
@@ -126,7 +152,9 @@ export function setupMobileTouchSeek(art) {
       return;
     }
 
-    const touch = e.touches[0];
+    const touch = findTouch(e.touches, activeTouchId);
+    if (!touch) return;
+
     const dx = touch.pageX - startX;
     const dy = touch.pageY - startY;
 
@@ -136,7 +164,7 @@ export function setupMobileTouchSeek(art) {
         ? Math.abs(dy) > Math.abs(dx) * SWIPE_AXIS_RATIO
         : Math.abs(dx) > Math.abs(dy) * SWIPE_AXIS_RATIO;
       if (!isSeekAxis) {
-        mode = null;
+        resetState();
         return;
       }
       mode = 'video-scrub';
@@ -158,6 +186,10 @@ export function setupMobileTouchSeek(art) {
   };
 
   const onDocumentTouchFinish = (e) => {
+    if (activeTouchId !== null && e.changedTouches && !findTouch(e.changedTouches, activeTouchId)) {
+      return;
+    }
+
     if (mode === 'progress' || mode === 'video-scrub') {
       const commitTime = pendingTime;
       const commitPercent = pendingPercent;
@@ -166,6 +198,8 @@ export function setupMobileTouchSeek(art) {
       if (e.type === 'touchend' && Number.isFinite(commitTime) && hasValidDuration()) {
         art.emit('setBar', 'played', commitPercent);
         art.seek = commitTime;
+      } else {
+        restoreBarPosition();
       }
       return;
     }
