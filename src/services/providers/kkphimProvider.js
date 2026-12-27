@@ -156,7 +156,8 @@ export const kkphimProvider = {
           const imgOpts = extractImageOpts(res);
           return items.map((m) => normalizeKKPhimMovie(m, imgOpts));
         }
-      } catch {
+      } catch (err) {
+        if (err?.status === 429) throw err;
         // Try next home endpoint
       }
     }

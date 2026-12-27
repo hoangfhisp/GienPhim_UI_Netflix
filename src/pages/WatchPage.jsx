@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useParams, useSearchParams, Link, useNavigate, Navigate } from 'react-router-dom';
 import movieService, { parseItems, imgUrl } from '@/services/movieService';
 import { movieApi } from '@/services/movieApi';
@@ -59,7 +59,11 @@ export default function WatchPage() {
   const [franchise, setFranchise] = useState([]);
   const targetKey = `${slug}:${requestedSource || 'auto'}`;
   const [loadedKey, setLoadedKey] = useState(null);
-  const isLoading = loadedKey !== targetKey;
+  const loadedDetailRef = useRef({ slug: null, provider: null });
+  const hasMatchingMovie =
+    movie?._loadedSlug === slug &&
+    (!requestedSource || !movie?.provider || movie.provider === requestedSource);
+  const isLoading = !hasMatchingMovie && loadedKey !== targetKey;
 
   /* PiPContext API mới */
   const { registerVideo, registerSlot, startVideo, startPiP,
@@ -89,6 +93,15 @@ export default function WatchPage() {
   }, []);
 
   useEffect(() => {
+    const loaded = loadedDetailRef.current;
+    if (
+      loaded.slug === slug &&
+      loaded.provider &&
+      (!requestedSource || loaded.provider === requestedSource)
+    ) {
+      return;
+    }
+
     let cancelled = false;
     window.scrollTo({ top: 0, behavior: 'smooth' });
     const detailPromise = requestedSource
@@ -99,10 +112,15 @@ export default function WatchPage() {
         if (cancelled) return;
         const item = res?.movie ? { ...res.movie, episodes: res.episodes } : (res?.data?.item || res?.item || res);
         if (!item) {
+          loadedDetailRef.current = { slug: null, provider: null };
           setMovie(null);
           setLoadedKey(targetKey);
           return;
         }
+        loadedDetailRef.current = {
+          slug,
+          provider: item.provider || requestedSource || null,
+        };
         setCatRelated([]);
         setCountryRelated([]);
         setKwRelated([]);
@@ -112,6 +130,7 @@ export default function WatchPage() {
       })
       .catch(() => {
         if (cancelled) return;
+        loadedDetailRef.current = { slug: null, provider: null };
         setMovie(null);
         setLoadedKey(targetKey);
       });

@@ -31,6 +31,23 @@ const setCachedResponse = (key, data, ttlMs) => {
   responseCache.set(key, { data, expiresAt: Date.now() + ttlMs });
 };
 
+const isCacheableResult = (result) => {
+  if (!result) return false;
+  if (Array.isArray(result)) return result.length > 0;
+  if (typeof result !== 'object') return false;
+
+  if (result.success === false) return false;
+  if (Array.isArray(result.items) && result.items.length === 0 && !result.movie) return false;
+
+  if (result.data && typeof result.data === 'object') {
+    if (Array.isArray(result.data.items) && result.data.items.length === 0) return false;
+    if (Array.isArray(result.data.images) && result.data.images.length === 0) return false;
+    if (Array.isArray(result.data.keywords) && result.data.keywords.length === 0) return false;
+  }
+
+  return true;
+};
+
 const withCacheAndDedup = (cacheKey, ttlMs, fetcher) => {
   const cached = responseCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
@@ -44,10 +61,7 @@ const withCacheAndDedup = (cacheKey, ttlMs, fetcher) => {
 
   const promise = fetcher()
     .then((result) => {
-      const isEmptyList =
-        (Array.isArray(result) && result.length === 0) ||
-        (result && typeof result === 'object' && Array.isArray(result.items) && result.items.length === 0 && !result.movie);
-      if (result && !isEmptyList) {
+      if (isCacheableResult(result)) {
         setCachedResponse(cacheKey, result, ttlMs);
       }
       return result;
@@ -131,8 +145,9 @@ function executeWithFallback(actionName, ...args) {
       } catch (err) {
         lastError = err;
         // Chỉ cooldown khi lỗi server (5xx) hoặc lỗi mạng liên tiếp >= 2 lần;
-        // không ban provider vì lỗi 404 (thiếu phim) hay 429 (rate-limit tạm thời).
-        if (isAuto && err?.status !== 404 && err?.status !== 429) {
+        // không ban provider vì lỗi client (4xx như 400, 404, 422, 429).
+        const isServerOrNetworkError = !err?.status || err.status >= 500;
+        if (isAuto && isServerOrNetworkError) {
           providerConsecutiveFailures[key] += 1;
           if (providerConsecutiveFailures[key] >= 2) {
             providerFailureUntil[key] = Date.now() + PROVIDER_COOLDOWN_MS;
